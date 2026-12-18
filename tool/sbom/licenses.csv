@@ -1,0 +1,4 @@
+# Licence SPDX de chaque module Go embarqué, après revue de compatibilité
+# avec la CeCILL v2.1 (MIT, BSD, Apache-2.0 privilégiées ; toute autre
+# licence est revue par Bertrand avant l'ajout).
+module,license

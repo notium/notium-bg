@@ -1,0 +1,14 @@
+# Exécutables construits
+/notium-bg
+/dist/
+
+# Modèles de transcription : téléchargés et vérifiés par empreinte, jamais versionnés
+/models/
+
+# Éditeurs
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# go.sum et vendor/ sont versionnés : ils fixent les dépendances (SBOM).

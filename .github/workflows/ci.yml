@@ -1,0 +1,39 @@
+# Contrôles lancés à chaque push et pull request : format, analyse, tests et
+# SBOM (le brief demande que les tests soient lancés avant chaque construction).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # Le dépôt utilise des empreintes SHA-256, qu'actions/checkout ne sait
+      # pas récupérer par empreinte : clone direct (git détecte le format).
+      - name: Checkout
+        run: |
+          git clone --no-checkout --filter=blob:none \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" .
+          git fetch --no-tags origin "$GITHUB_REF"
+          git checkout --detach FETCH_HEAD
+          git log -1 --format='%H %s'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Format
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go mod verify
+      # vendor/ doit être la copie exacte des dépendances de go.sum.
+      - name: Copie des dépendances
+        run: |
+          go mod vendor
+          git status --porcelain -- vendor go.mod go.sum | (! grep .)
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go run ./tool/sbom -check
