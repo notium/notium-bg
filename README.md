@@ -17,7 +17,7 @@ Notium BG est le compagnon de bureau de [Notium](https://github.com/notium/notiu
 
 - Go **1.27** (la version exacte est fixée dans `go.mod`)
 - Linux (Ubuntu 26.04 LTS) ; `git`, `cmake`, `gcc`, `g++`
-- Pour la carte graphique : `libvulkan-dev` et `glslc` (pilote Mesa d'Ubuntu, pas de ROCm)
+- Pour la carte graphique : `libvulkan-dev`, `glslc` et `spirv-headers` (pilote Mesa d'Ubuntu, pas de ROCm)
 
 Les bibliothèques C (libopus, whisper.cpp) sont compilées depuis les copies sous l'organisation `notium`, aux commits de `tool/deps/deps.lock` :
 
