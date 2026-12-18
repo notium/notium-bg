@@ -1,4 +1,4 @@
-# Ressources embarquées ou téléchargées qui ne sont pas des modules Go :
-# bibliothèques C (whisper.cpp, libopus), modèle de transcription.
-# Mises à jour à la main, avec la copie sous l'organisation notium.
+# Ressources embarquées qui ne sont ni des modules Go ni des bibliothèques de
+# tool/deps/deps.lock (par exemple un modèle de transcription distribué avec
+# Notium BG). Mises à jour à la main.
 name,version,license

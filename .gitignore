@@ -12,3 +12,5 @@
 .DS_Store
 
 # go.sum et vendor/ sont versionnés : ils fixent les dépendances (SBOM).
+/third_party/
+/bench-data/
