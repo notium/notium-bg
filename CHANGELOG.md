@@ -1,9 +1,22 @@
 # Notes de version
 
-## Prochaine version
+## 0.2.0
+
+Version mineure : les erreurs du service se voient enfin dans la fenêtre de suivi.
+
+### Mise à jour
+
+Relancer la commande d'installation : elle prend la dernière version publiée et garde les réglages, les modèles et l'état des transcriptions.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/notium/notium-bg/main/install.sh | bash
+```
+
+### Changements
 
 - **Erreurs git signalées dans la fenêtre.** Quand un passage du service échoue sur une commande git (clonage, synchronisation, envoi), un bandeau rouge en haut de la fenêtre le dit, avec la réponse de git, depuis quand le service échoue et quoi faire ; l'en-tête passe à « Service en échec ». Le bandeau disparaît dès qu'un passage réussit. Un envoi impossible met désormais le passage en échec (il passait jusqu'ici pour réussi).
 - **Journal plus parlant.** Une erreur git y dit pourquoi, en mots fixes : « git fetch : code 128 (clé SSH refusée ou indisponible) » au lieu de « code 128 » seul.
+- **Clé SSH dédiée** : le README explique comment éviter l'agent du trousseau GNOME, qui n'est pas toujours prêt pour le service juste après l'ouverture de session.
 
 ## 0.1.0
 
