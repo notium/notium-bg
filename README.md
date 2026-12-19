@@ -2,7 +2,27 @@
 
 Notium BG est le compagnon de bureau de [Notium](https://github.com/notium/notium). Il tourne en tâche de fond sur un poste Linux, se synchronise avec le même dépôt de notes que Notium, et transcrit en texte les notes vocales qui y sont enregistrées, en français ou en anglais. Tout est local : aucun service web.
 
-> État : service de fond et fenêtre de suivi.
+> Version 0.1 : service de fond et fenêtre de suivi. Notes de version : [CHANGELOG.md](CHANGELOG.md).
+
+## Installation (Ubuntu)
+
+Une seule commande installe Notium BG pour votre compte, puis le met à jour quand on la relance :
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/notium/notium-bg/main/install.sh | bash
+```
+
+Le script :
+
+1. installe les paquets Ubuntu qui manquent (il demande alors le mot de passe pour `sudo`) ;
+2. prend la dernière version publiée dans son propre clone du dépôt (`~/.local/share/notium-bg/source`) ;
+3. compile libopus et whisper.cpp, avec la carte graphique (Vulkan) si le poste en a une, lance les tests, puis construit `notium-bg` ; rien n'est installé si un test échoue ;
+4. télécharge les modèles (Whisper large-v3, 2,9 Go, et le modèle de détection de la parole) et vérifie leur empreinte SHA-256 ;
+5. installe la commande dans `~/.local/bin`, le service utilisateur systemd et l'entrée « Notium BG » du menu des applications, puis démarre ou redémarre le service.
+
+Une mise à jour garde les réglages, le dépôt associé, les modèles et l'état des transcriptions. Ensuite, ouvrez « Notium BG » (touche Super) pour associer le dépôt des notes.
+
+Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v0.1.0` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour retirer la commande, le service et l'entrée du menu (les modèles, réglages et transcriptions restent).
 
 ## Fonctionnement
 
@@ -39,7 +59,9 @@ go build -ldflags "-X main.version=0.1.0" ./cmd/notium-bg
 ./notium-bg -version
 ```
 
-## Service de fond
+## Installation à la main
+
+Ce que fait `install.sh`, étape par étape :
 
 ```sh
 go build -tags vulkan -o ~/.local/bin/notium-bg ./cmd/notium-bg   # sans -tags vulkan : processeur seul
@@ -103,7 +125,8 @@ Le journal est écrit dans `$XDG_STATE_HOME/notium-bg/journal` (par défaut `~/.
 | `internal/service/` | Boucle du service : note calme, commit unique, envoi refusé |
 | `internal/gui/` | Fenêtre de suivi (Fyne) |
 | `internal/instance/` | Verrou : un seul service par dossier |
-| `packaging/` | Service utilisateur systemd, exemple de réglages, entrée du menu des applications |
+| `install.sh` | Installation et mise à jour sur Ubuntu |
+| `packaging/` | Service utilisateur systemd, exemple de réglages, entrée du menu des applications ; tests de `install.sh` |
 | `internal/wer/`, `internal/bench/` | Mesure de la fidélité |
 | `cmd/notium-bench/` | Banc d'essai |
 | `tool/deps/` | Compilation des bibliothèques C depuis les copies sous `notium` |

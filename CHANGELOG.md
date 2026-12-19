@@ -1,0 +1,32 @@
+# Notes de version
+
+## 0.1.0
+
+Première version de Notium BG, le compagnon de bureau de [Notium](https://github.com/notium/notium) (1.1 ou plus récent) : il transcrit en texte, sur un poste Linux et sans aucun service web, les notes vocales enregistrées dans le dépôt des notes.
+
+### Installation et mise à jour
+
+Sur Ubuntu, une seule commande installe Notium BG, et la relancer le met à jour :
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/notium/notium-bg/main/install.sh | bash
+```
+
+Elle installe les paquets nécessaires, compile Notium BG depuis le code de cette version (carte graphique par Vulkan si le poste en a une), lance les tests, télécharge les modèles en vérifiant leur empreinte, puis met en place le service utilisateur systemd et l'entrée « Notium BG » du menu. Voir le [README](README.md#installation-ubuntu).
+
+### Ce que fait cette version
+
+- **Transcription des notes vocales.** Chaque ligne `{{Voice}}` dont l'enregistrement n'a pas encore de transcription est transcrite en local (whisper.cpp, modèle Whisper large-v3, français ou anglais), par tronçons d'une trentaine de secondes coupés sur les silences. Après un arrêt, la transcription reprend au tronçon suivant.
+- **Écriture prudente dans les notes.** Le texte est inséré en citation sous la ligne `{{Voice}}`, avec `<nom>.transcript.json` à côté de l'audio, dans un seul commit. Notium BG n'écrit que dans une note calme depuis 10 minutes, toujours sur la dernière version du dépôt, et ne réécrit jamais une ligne existante ni une citation corrigée.
+- **Service de fond** (systemd, utilisateur) : un passage par minute, priorité basse pour laisser le poste réactif.
+- **Fenêtre de suivi** (« Notium BG » dans le menu) : association du dépôt des notes avec vérification de l'accès SSH, transcriptions en cours, en attente (et pourquoi), en échec (relançables) et terminées.
+- **Journal local** sans aucun contenu ni nom de note, gardé 7 jours.
+- **Banc d'essai** `notium-bench` pour mesurer la fidélité d'un modèle (WER) sur FLEURS ou sur vos propres enregistrements.
+- Dépendances copiées dans `vendor/` et forkées sous l'organisation `notium`, figées sur un commit ; SBOM dans `SBOM.csv`.
+
+### Limites connues
+
+- Linux seulement ; le script d'installation vise Ubuntu (26.04 LTS).
+- Le service tourne pendant la session de l'utilisateur ; il ne transcrit pas quand personne n'est connecté.
+- La clé SSH du dépôt des notes doit servir sans invite (agent SSH de la session, ou clé déclarée dans `~/.ssh/config`).
+- Le premier téléchargement du modèle fait 2,9 Go.

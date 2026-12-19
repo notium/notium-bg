@@ -49,9 +49,11 @@ cmake --install "$deps/build/opus" > /dev/null
 
 whisper_opts=(-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF
   -DWHISPER_BUILD_EXAMPLES=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF
-  -DGGML_NATIVE=$native_flag -DCMAKE_INSTALL_PREFIX="$prefix")
+  "-DGGML_NATIVE=$native_flag" -DCMAKE_INSTALL_PREFIX="$prefix")
 case $gpu in
-  '') ;;
+  # OFF explicite : un build/ déjà configuré avec Vulkan garderait sinon
+  # l'option en cache.
+  '') whisper_opts+=(-DGGML_VULKAN=OFF) ;;
   vulkan) whisper_opts+=(-DGGML_VULKAN=ON) ;;
   *) echo "GPU=$gpu inconnu (vide ou vulkan)" >&2; exit 1 ;;
 esac
