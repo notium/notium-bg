@@ -30,6 +30,11 @@ type Paths struct {
 
 // View est le contenu de la fenêtre de suivi.
 type View struct {
+	// Name est le nom affiché (« Notium BG » ou « Notium BG dev ») et Unit
+	// le service systemd utilisateur à démarrer ; New les règle pour Notium
+	// BG.
+	Name, Unit string
+
 	app     fyne.App
 	paths   Paths
 	loc     *time.Location
@@ -63,7 +68,7 @@ type View struct {
 
 // New prépare la vue ; [Refresh] la remplit.
 func New(app fyne.App, paths Paths) *View {
-	v := &View{app: app, paths: paths, loc: time.Local, check: gitrepo.Check}
+	v := &View{Name: "Notium BG", Unit: "notium-bg", app: app, paths: paths, loc: time.Local, check: gitrepo.Check}
 	v.newRepoPanel()
 	v.service = widget.NewLabel("")
 	v.service.TextStyle = fyne.TextStyle{Bold: true}
@@ -101,14 +106,14 @@ func (v *View) Refresh() {
 		v.service.SetText("Service actif")
 		v.service.Importance = widget.SuccessImportance
 	} else {
-		v.service.SetText("Service arrêté : systemctl --user start notium-bg")
+		v.service.SetText("Service arrêté : systemctl --user start " + v.Unit)
 		v.service.Importance = widget.WarningImportance
 	}
 	v.refreshRepo()
 	if v.failure != "" {
 		v.service.SetText("Service en échec : les notes vocales ne sont plus transcrites")
 		if !v.running {
-			v.service.SetText("Service arrêté après un échec : systemctl --user start notium-bg")
+			v.service.SetText("Service arrêté après un échec : systemctl --user start " + v.Unit)
 		}
 		v.service.Importance = widget.DangerImportance
 	}

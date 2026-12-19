@@ -188,6 +188,93 @@ func TestBug20261219InstallAcceptsARelativeBinaryPath(t *testing.T) {
 	}
 }
 
+const fakeDevBinary = `#!/bin/sh
+echo "notium-bg-dev 0.1.0"
+`
+
+// Notium BG dev (demande de Bertrand du 19/12/2026) s'installe à côté de
+// Notium BG : commande, service, réglages, entrée du menu et icône à part,
+// et les deux services tournent ensemble.
+func TestDevInstallsAlongsideNotiumBG(t *testing.T) {
+	e := newEnv(t)
+	e.run(t, "--binaire", e.binary, "--sans-modeles")
+	write(t, filepath.Join(e.home, ".config/notium-bg/reglages.json"), `{"repo":"git@exemple:notes.git"}`, 0o600)
+	e.systemctl(t)
+
+	dev := filepath.Join(filepath.Dir(e.binary), "notium-bg-dev")
+	write(t, dev, fakeDevBinary, 0o755)
+	out := e.run(t, "--dev", "--binaire", dev, "--sans-modeles")
+
+	bin := filepath.Join(e.home, ".local/bin/notium-bg-dev")
+	if b, _ := os.ReadFile(bin); string(b) != fakeDevBinary {
+		t.Errorf("commande dev : %q", b)
+	}
+	if b, _ := os.ReadFile(filepath.Join(e.home, ".local/bin/notium-bg")); string(b) != fakeBinary {
+		t.Errorf("commande de Notium BG touchée : %q", b)
+	}
+	unit, _ := os.ReadFile(filepath.Join(e.home, ".config/systemd/user/notium-bg-dev.service"))
+	for _, want := range []string{"ExecStart=%h/.local/bin/notium-bg-dev run\n", "EnvironmentFile=-%h/.config/notium-bg-dev/notium-bg-dev.env\n"} {
+		if !strings.Contains(string(unit), want) {
+			t.Errorf("service dev sans %q : %q", want, unit)
+		}
+	}
+	envFile, err := os.ReadFile(filepath.Join(e.home, ".config/notium-bg-dev/notium-bg-dev.env"))
+	if err != nil || !strings.Contains(string(envFile), "~/.config/notium-bg-dev/reglages.json") || !strings.Contains(string(envFile), "~/.config/notium-bg-dev/notium-bg-dev.env ") || strings.Contains(string(envFile), ".config/notium-bg/") {
+		t.Errorf("réglages avancés dev : %v\n%s", err, envFile)
+	}
+	desktop, _ := os.ReadFile(filepath.Join(e.home, ".local/share/applications/org.notium.NotiumBGDev.desktop"))
+	for _, want := range []string{"Name=Notium BG dev\n", "Exec=" + bin + " fenetre\n", "Icon=org.notium.NotiumBGDev\n", "StartupWMClass=org.notium.NotiumBGDev\n"} {
+		if !strings.Contains(string(desktop), want) {
+			t.Errorf("entrée du menu dev sans %q : %q", want, desktop)
+		}
+	}
+	for _, icon := range []string{"16x16/apps/org.notium.NotiumBGDev.png", "512x512/apps/org.notium.NotiumBGDev.png", "scalable/apps/org.notium.NotiumBGDev.svg", "48x48/apps/org.notium.NotiumBG.png"} {
+		if !exists(t, filepath.Join(e.home, ".local/share/icons/hicolor", icon)) {
+			t.Errorf("icône absente : %s", icon)
+		}
+	}
+	calls := e.systemctl(t)
+	if !strings.Contains(calls, "--user start notium-bg-dev.service\n") || strings.Contains(calls, " notium-bg.service") {
+		t.Errorf("seul le service dev attendu, appels :\n%s", calls)
+	}
+	// Le dépôt associé à Notium BG ne vaut pas pour Notium BG dev.
+	if !strings.Contains(out, "« Notium BG dev »") || !strings.Contains(out, "Choisissez un autre dépôt") {
+		t.Errorf("sortie :\n%s", out)
+	}
+
+	e.run(t, "--dev", "--desinstaller")
+	if exists(t, bin) || exists(t, filepath.Join(e.home, ".local/share/applications/org.notium.NotiumBGDev.desktop")) {
+		t.Error("Notium BG dev non retiré")
+	}
+	for _, kept := range []string{".local/bin/notium-bg", ".config/systemd/user/notium-bg.service", ".local/share/applications/org.notium.NotiumBG.desktop", ".config/notium-bg/reglages.json"} {
+		if !exists(t, filepath.Join(e.home, kept)) {
+			t.Errorf("désinstaller Notium BG dev a retiré %s", kept)
+		}
+	}
+	if calls := e.systemctl(t); !strings.Contains(calls, "--user disable --now notium-bg-dev.service\n") || strings.Contains(calls, " notium-bg.service") {
+		t.Errorf("appels :\n%s", calls)
+	}
+}
+
+// Une commande de l'autre édition partagerait les dossiers de celle qu'on
+// installe : install.sh la refuse.
+func TestInstallRefusesABinaryOfTheOtherEdition(t *testing.T) {
+	e := newEnv(t)
+	if os.Geteuid() == 0 {
+		t.Skip("install.sh refuse de tourner en root")
+	}
+	script, _ := filepath.Abs("../install.sh")
+	cmd := exec.Command("bash", script, "--dev", "--binaire", e.binary, "--sans-modeles")
+	cmd.Env = []string{"HOME=" + e.home, "PATH=" + e.stubs + ":" + os.Getenv("PATH")}
+	out, err := cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "pas notium-bg-dev") {
+		t.Errorf("refus attendu : %v\n%s", err, out)
+	}
+	if exists(t, filepath.Join(e.home, ".local/bin/notium-bg-dev")) {
+		t.Error("commande installée malgré tout")
+	}
+}
+
 func TestInstallRefusesUnknownOption(t *testing.T) {
 	script, _ := filepath.Abs("../install.sh")
 	out, err := exec.Command("bash", script, "--inconnue").CombinedOutput()

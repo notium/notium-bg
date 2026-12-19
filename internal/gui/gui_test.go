@@ -137,3 +137,17 @@ func TestViewWithoutTasks(t *testing.T) {
 		t.Errorf("vue vide : %q", v.summary.Text)
 	}
 }
+
+// Notium BG dev : la fenêtre indique son propre service, pas celui de
+// Notium BG (demande de Bertrand du 19/12/2026).
+func TestViewNamesTheServiceOfItsEdition(t *testing.T) {
+	dir := t.TempDir()
+	paths := Paths{State: filepath.Join(dir, "taches.json"), Lock: filepath.Join(dir, "notium-bg-dev.lock"), Journal: dir, Settings: filepath.Join(dir, "reglages.json"), Status: filepath.Join(dir, "service.json")}
+	v := New(test.NewTempApp(t), paths)
+	v.Name, v.Unit = "Notium BG dev", "notium-bg-dev"
+	test.NewTempWindow(t, v.Content())
+	v.Refresh()
+	if v.service.Text != "Service arrêté : systemctl --user start notium-bg-dev" {
+		t.Errorf("service %q", v.service.Text)
+	}
+}

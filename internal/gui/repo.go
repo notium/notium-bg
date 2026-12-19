@@ -187,7 +187,7 @@ func (v *View) askDissociate() {
 		return
 	}
 	dialog.ShowConfirm("Dissocier le dépôt",
-		"Notium BG cessera de transcrire les notes de ce dépôt, et supprimera son clone et l'état des transcriptions. Les notes et les transcriptions déjà envoyées restent dans le dépôt.",
+		v.Name+" cessera de transcrire les notes de ce dépôt, et supprimera son clone et l'état des transcriptions. Les notes et les transcriptions déjà envoyées restent dans le dépôt.",
 		func(ok bool) {
 			if !ok {
 				return

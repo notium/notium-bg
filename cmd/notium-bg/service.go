@@ -56,12 +56,12 @@ func envInt(name string, fallback int) int {
 }
 
 func runService(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("notium-bg run", flag.ContinueOnError)
+	fs := flag.NewFlagSet(current().Command+" run", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	repoURL := fs.String("repo", env("NOTIUM_BG_REPO", ""), "adresse du dépôt des notes, à la place de celle réglée dans la fenêtre (NOTIUM_BG_REPO)")
 	config := fs.String("config", env("NOTIUM_BG_CONFIG", settingsPath()), "réglages écrits par la fenêtre : dépôt associé (NOTIUM_BG_CONFIG)")
 	state := fs.String("state", env("NOTIUM_BG_STATE", stateDir()), "dossier privé : clone, état des tâches, journal (NOTIUM_BG_STATE)")
-	models := filepath.Join(dataDir(), "models")
+	models := modelsDir()
 	model := fs.String("model", env("NOTIUM_BG_MODEL", filepath.Join(models, "ggml-large-v3.bin")), "modèle Whisper, format ggml (NOTIUM_BG_MODEL)")
 	vad := fs.String("vad-model", env("NOTIUM_BG_VAD_MODEL", filepath.Join(models, "ggml-silero-v6.2.0.bin")), "modèle de détection de la parole (NOTIUM_BG_VAD_MODEL)")
 	gpu := fs.Bool("gpu", envBool("NOTIUM_BG_GPU", true), "utiliser la carte graphique si le moteur la prend en charge (NOTIUM_BG_GPU)")
@@ -73,7 +73,7 @@ func runService(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if *calm < time.Minute {
-		fmt.Fprintln(stderr, "notium-bg run : -calm doit valoir au moins 1m")
+		fmt.Fprintln(stderr, current().Command+" run : -calm doit valoir au moins 1m")
 		return 2
 	}
 	for _, f := range []string{*model, *vad} {
@@ -81,17 +81,17 @@ func runService(args []string, stdout, stderr io.Writer) int {
 			continue // Sans modèle de détection de la parole (déconseillé).
 		}
 		if _, err := os.Stat(f); err != nil {
-			fmt.Fprintln(stderr, "notium-bg run : modèle introuvable :", f)
+			fmt.Fprintln(stderr, current().Command+" run : modèle introuvable :", f)
 			return 1
 		}
 	}
 	if err := os.MkdirAll(*state, 0o700); err != nil {
-		fmt.Fprintln(stderr, "notium-bg run :", err)
+		fmt.Fprintln(stderr, current().Command+" run :", err)
 		return 1
 	}
 	unlock, err := instance.Lock(filepath.Join(*state, lockName))
 	if err != nil {
-		fmt.Fprintln(stderr, "notium-bg run :", err)
+		fmt.Fprintln(stderr, current().Command+" run :", err)
 		return 1
 	}
 	defer unlock()
@@ -108,7 +108,7 @@ func runService(args []string, stdout, stderr io.Writer) int {
 	store, err := tasks.Open(filepath.Join(*state, "taches.json"))
 	if err != nil {
 		j.Error("état", err)
-		fmt.Fprintln(stderr, "notium-bg run : état des tâches :", err)
+		fmt.Fprintln(stderr, current().Command+" run : état des tâches :", err)
 		return 1
 	}
 	r := runner.New(runner.Config{
@@ -128,11 +128,11 @@ func runService(args []string, stdout, stderr io.Writer) int {
 	if *once {
 		if err := r.Pass(ctx); err != nil && ctx.Err() == nil {
 			if errors.Is(err, runner.ErrNoRepo) {
-				fmt.Fprintln(stderr, "notium-bg run : associez un dépôt depuis la fenêtre (notium-bg fenetre), ou indiquez-le avec -repo")
+				fmt.Fprintln(stderr, current().Command+" run : associez un dépôt depuis la fenêtre ("+current().Command+" fenetre), ou indiquez-le avec -repo")
 				return 2
 			}
 			j.Error("passage", err)
-			fmt.Fprintln(stderr, "notium-bg run :", describeGitError(err))
+			fmt.Fprintln(stderr, current().Command+" run :", describeGitError(err))
 			return 1
 		}
 	} else {
@@ -153,7 +153,7 @@ func describeGitError(err error) string {
 }
 
 func listTasks(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("notium-bg taches", flag.ContinueOnError)
+	fs := flag.NewFlagSet(current().Command+" taches", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	state := fs.String("state", env("NOTIUM_BG_STATE", stateDir()), "dossier privé de Notium BG (NOTIUM_BG_STATE)")
 	if err := fs.Parse(args); err != nil {
@@ -161,7 +161,7 @@ func listTasks(args []string, stdout, stderr io.Writer) int {
 	}
 	store, err := tasks.Open(filepath.Join(*state, "taches.json"))
 	if err != nil {
-		fmt.Fprintln(stderr, "notium-bg taches :", err)
+		fmt.Fprintln(stderr, current().Command+" taches :", err)
 		return 1
 	}
 	w := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
