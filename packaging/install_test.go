@@ -56,11 +56,18 @@ func write(t *testing.T, path, content string, mode os.FileMode) {
 
 func (e env) run(t *testing.T, args ...string) string {
 	t.Helper()
+	return e.runIn(t, "", args...)
+}
+
+// runIn lance install.sh depuis le dossier [dir] (le dossier courant si vide).
+func (e env) runIn(t *testing.T, dir string, args ...string) string {
+	t.Helper()
 	if os.Geteuid() == 0 {
 		t.Skip("install.sh refuse de tourner en root")
 	}
 	script, _ := filepath.Abs("../install.sh")
 	cmd := exec.Command("bash", append([]string{script}, args...)...)
+	cmd.Dir = dir
 	cmd.Env = []string{
 		"HOME=" + e.home,
 		"PATH=" + e.stubs + ":" + os.Getenv("PATH"),
@@ -167,6 +174,17 @@ func TestUninstallKeepsModelsAndSettings(t *testing.T) {
 	}
 	if calls := e.systemctl(t); !strings.Contains(calls, "--user disable --now notium-bg.service\n") {
 		t.Errorf("service non arrêté, appels :\n%s", calls)
+	}
+}
+
+// Bug signalé le 19/12/2026 : « ./install.sh --binaire notium-bg », lancé
+// depuis le dossier d'une archive, cherchait notium-bg dans le PATH et
+// s'arrêtait sur « notium-bg ne démarre pas ».
+func TestBug20261219InstallAcceptsARelativeBinaryPath(t *testing.T) {
+	e := newEnv(t)
+	e.runIn(t, filepath.Dir(e.binary), "--binaire", filepath.Base(e.binary), "--sans-modeles")
+	if !exists(t, filepath.Join(e.home, ".local/bin/notium-bg")) {
+		t.Fatal("commande non installée")
 	}
 }
 
