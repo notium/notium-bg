@@ -55,13 +55,17 @@ systemctl --user enable --now notium-bg
 Pour trouver la fenêtre de suivi dans les applications d'Ubuntu (touche Super, puis « Notium BG ») :
 
 ```sh
-mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor/256x256/apps
+mkdir -p ~/.local/share/applications
+for s in 16 24 32 48 64 128 256 512; do
+  install -D -m 644 packaging/icons/org.notium.NotiumBG_$s.png ~/.local/share/icons/hicolor/${s}x${s}/apps/org.notium.NotiumBG.png
+done
+install -D -m 644 packaging/icons/org.notium.NotiumBG.svg ~/.local/share/icons/hicolor/scalable/apps/org.notium.NotiumBG.svg
 sed "s|^Exec=.*|Exec=$HOME/.local/bin/notium-bg fenetre|" packaging/org.notium.NotiumBG.desktop \
   > ~/.local/share/applications/org.notium.NotiumBG.desktop
-cp cmd/notium-bg/icone.png ~/.local/share/icons/hicolor/256x256/apps/org.notium.NotiumBG.png
+gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor 2>/dev/null; true
 ```
 
-La fenêtre (`notium-bg fenetre`) associe le dépôt des notes : elle vérifie l'accès SSH avant de l'enregistrer dans `~/.config/notium-bg/reglages.json`, et le service le clone à son passage suivant. Changer de dépôt ou le dissocier supprime le clone et l'état des transcriptions de l'ancien dépôt ; ce qui y a été envoyé reste. Elle montre aussi les transcriptions en cours, en attente, en échec et terminées, et pourquoi une tâche attend. Une tâche en échec peut y être relancée. La fermer n'arrête pas le service.
+L'icône est le logo de Notium, repris tel quel de `logos/linux/` du dépôt `notium` (toutes les tailles, et la version vectorielle). La fenêtre (`notium-bg fenetre`) associe le dépôt des notes : elle vérifie l'accès SSH avant de l'enregistrer dans `~/.config/notium-bg/reglages.json`, et le service le clone à son passage suivant. Changer de dépôt ou le dissocier supprime le clone et l'état des transcriptions de l'ancien dépôt ; ce qui y a été envoyé reste. Elle montre aussi les transcriptions en cours, en attente, en échec et terminées, et pourquoi une tâche attend. Une tâche en échec peut y être relancée. La fermer n'arrête pas le service.
 
 `notium-bg run -once` fait un seul passage (avec `-repo <adresse>` pour un autre dépôt que celui de la fenêtre) au premier plan, pratique pour un premier essai. `notium-bg taches` affiche l'état des transcriptions (à faire, en cours, en attente d'une note calme, terminée, en échec, abandonnée).
 
