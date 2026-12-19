@@ -146,15 +146,51 @@ func (r *Repo) Push(ctx context.Context) error {
 }
 
 // Error est l'échec d'une commande git. Output peut contenir des chemins de
-// notes : il ne va jamais au journal tel quel.
+// notes : il ne va jamais au journal tel quel. Cause, en mots fixes, y va.
 type Error struct {
 	Command string // sous-commande git (« push », « fetch »…)
 	Code    int
 	Output  string
+	// Cause dit en mots fixes pourquoi git a échoué (« clé SSH refusée »…),
+	// ou "" si la sortie de git n'est pas reconnue.
+	Cause string
 }
 
 func (e *Error) Error() string {
+	if e.Cause != "" {
+		return fmt.Sprintf("git %s : code %d (%s)", e.Command, e.Code, e.Cause)
+	}
 	return fmt.Sprintf("git %s : code %d", e.Command, e.Code)
+}
+
+// causes reconnaît, dans la sortie de git (en anglais, LC_ALL=C), les
+// raisons d'échec les plus courantes. Les plus précises viennent d'abord.
+var causes = []struct {
+	cause   string
+	markers []string
+}{
+	{"clé SSH refusée ou indisponible", []string{"permission denied (publickey"}},
+	{"hôte SSH non reconnu", []string{"host key verification failed"}},
+	{"dépôt introuvable", []string{"repository not found", "does not exist", "does not appear to be a git repository"}},
+	{"serveur injoignable", []string{"could not resolve host", "connection timed out", "operation timed out",
+		"network is unreachable", "no route to host", "connection refused", "connection closed", "connection reset"}},
+	{"commande ssh introuvable", []string{"ssh: not found", "cannot run ssh"}},
+	{"identifiants demandés", []string{"terminal prompts disabled", "could not read username", "could not read password"}},
+	{"disque plein", []string{"no space left on device"}},
+	{"accès au dépôt refusé", []string{"could not read from remote repository", "permission denied"}},
+}
+
+// cause rend la raison reconnue dans la sortie [out] de git, ou "".
+func cause(out string) string {
+	lower := strings.ToLower(out)
+	for _, c := range causes {
+		for _, m := range c.markers {
+			if strings.Contains(lower, m) {
+				return c.cause
+			}
+		}
+	}
+	return ""
 }
 
 func (r *Repo) git(ctx context.Context, args ...string) (string, error) {
@@ -187,7 +223,7 @@ func run(ctx context.Context, dir string, args ...string) (string, error) {
 		if errors.As(err, &ee) {
 			code = ee.ExitCode()
 		}
-		return text, &Error{Command: sub, Code: code, Output: text}
+		return text, &Error{Command: sub, Code: code, Output: text, Cause: cause(text)}
 	}
 	return text, nil
 }

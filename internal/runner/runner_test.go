@@ -175,3 +175,25 @@ func TestUnreachableRepositoryIsExplained(t *testing.T) {
 		t.Errorf("état %+v", s)
 	}
 }
+
+// Bug signalé le 19/12/2026 : l'état du service compte les passages en
+// échec à la suite, pour que la fenêtre dise depuis quand ça ne marche pas.
+func TestBug20261219ConsecutiveFailuresAreCounted(t *testing.T) {
+	e := newEnv(t)
+	e.associate(filepath.Join(t.TempDir(), "absent.git"))
+	e.runner.Pass(context.Background())
+	first := e.status()
+	e.runner.Pass(context.Background())
+	if s := e.status(); s.Failures != 2 || !s.FailingSince.Equal(first.FailingSince) || first.Failures != 1 ||
+		!strings.Contains(s.Error, "(dépôt introuvable)") {
+		t.Errorf("après deux échecs : %+v (premier %+v)", s, first)
+	}
+	remote, _ := gittest.NewRemote(t, notes())
+	e.associate(remote)
+	if err := e.runner.Pass(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if s := e.status(); s.Failures != 0 || !s.FailingSince.IsZero() || s.Error != "" {
+		t.Errorf("après un succès : %+v", s)
+	}
+}

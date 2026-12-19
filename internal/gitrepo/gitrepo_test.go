@@ -126,3 +126,29 @@ func TestCheckAndCloneURL(t *testing.T) {
 		t.Errorf("adresse du clone %q, %v", u, err)
 	}
 }
+
+// Bug signalé le 19/12/2026 : le journal ne disait que « git clone : code
+// 128 ». Toute erreur git dit maintenant pourquoi, en mots fixes.
+func TestBug20261219GitErrorsSayWhy(t *testing.T) {
+	_, err := Open(context.Background(), filepath.Join(t.TempDir(), "absent.git"), filepath.Join(t.TempDir(), "c"))
+	if err == nil || err.Error() != "git clone : code 128 (dépôt introuvable)" {
+		t.Errorf("clonage : %v", err)
+	}
+	for out, want := range map[string]string{
+		"git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.": "clé SSH refusée ou indisponible",
+		"Host key verification failed.\nfatal: Could not read from remote repository.":                  "hôte SSH non reconnu",
+		"ERROR: Repository not found.\nfatal: Could not read from remote repository.":                   "dépôt introuvable",
+		"ssh: Could not resolve hostname github.com: Temporary failure in name resolution":              "serveur injoignable",
+		"fatal: Could not read from remote repository.\n\nPlease make sure you have the correct access": "accès au dépôt refusé",
+		"fatal: could not read Username for 'https://github.com': terminal prompts disabled":            "identifiants demandés",
+		"fatal: quelque chose d'inconnu": "",
+	} {
+		if got := cause(out); got != want {
+			t.Errorf("%q : %q, attendu %q", out, got, want)
+		}
+	}
+	fetch := &Error{Command: "fetch", Code: 128, Cause: "serveur injoignable"}
+	if fetch.Error() != "git fetch : code 128 (serveur injoignable)" {
+		t.Errorf("%v", fetch)
+	}
+}

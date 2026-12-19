@@ -12,6 +12,7 @@ import (
 
 	"github.com/notium/notium-bg/internal/gitrepo"
 	"github.com/notium/notium-bg/internal/instance"
+	"github.com/notium/notium-bg/internal/settings"
 	"github.com/notium/notium-bg/internal/tasks"
 )
 
@@ -34,14 +35,24 @@ type View struct {
 	loc     *time.Location
 	service *widget.Label
 	summary *widget.Label
-	list    *widget.List
-	empty   *widget.Label
-	rows    []Row
-	repo    *repoPanel
+	// alert dit, bien en vue, que le service échoue et pourquoi.
+	alert *fyne.Container
+	// alertText porte le texte de [alert].
+	alertText *widget.Label
+	// top est le haut de la fenêtre, remis en page quand le bandeau change.
+	top, root *fyne.Container
+	list      *widget.List
+	empty     *widget.Label
+	rows      []Row
+	repo      *repoPanel
 	// associated est le dépôt des réglages, running l'état du service, au
 	// dernier rafraîchissement.
 	associated string
 	running    bool
+	// status est l'état du service au dernier rafraîchissement ; failure
+	// est son erreur si elle concerne le dépôt suivi, sinon "".
+	status  settings.Status
+	failure string
 	// check vérifie l'accès à un dépôt ; remplacée dans les tests.
 	check func(ctx context.Context, url string) error
 	// Window porte les boîtes de dialogue ; sans elle, pas de dialogue.
@@ -57,6 +68,7 @@ func New(app fyne.App, paths Paths) *View {
 	v.service = widget.NewLabel("")
 	v.service.TextStyle = fyne.TextStyle{Bold: true}
 	v.summary = widget.NewLabel("")
+	v.newAlert()
 	v.empty = widget.NewLabel("Les notes vocales enregistrées avec Notium apparaîtront ici.")
 	v.empty.Alignment = fyne.TextAlignCenter
 	v.list = widget.NewList(
@@ -74,8 +86,9 @@ func (v *View) Content() fyne.CanvasObject {
 		v.app.OpenURL(&url.URL{Scheme: "file", Path: v.paths.Journal})
 	})
 	header := container.NewBorder(nil, nil, nil, journal, container.NewVBox(v.service, v.summary))
-	return container.NewBorder(container.NewVBox(header, widget.NewSeparator(), v.repoContent(), widget.NewSeparator()), nil, nil, nil,
-		container.NewStack(v.empty, v.list))
+	v.top = container.NewVBox(v.alert, header, widget.NewSeparator(), v.repoContent(), widget.NewSeparator())
+	v.root = container.NewBorder(v.top, nil, nil, nil, container.NewStack(v.empty, v.list))
+	return v.root
 }
 
 // Refresh relit l'état des tâches et le verrou du service.
@@ -91,8 +104,16 @@ func (v *View) Refresh() {
 		v.service.SetText("Service arrêté : systemctl --user start notium-bg")
 		v.service.Importance = widget.WarningImportance
 	}
-	v.service.Refresh()
 	v.refreshRepo()
+	if v.failure != "" {
+		v.service.SetText("Service en échec : les notes vocales ne sont plus transcrites")
+		if !v.running {
+			v.service.SetText("Service arrêté après un échec : systemctl --user start notium-bg")
+		}
+		v.service.Importance = widget.DangerImportance
+	}
+	v.service.Refresh()
+	v.refreshAlert()
 	summary := Summary(list)
 	if err != nil {
 		summary = "État des tâches illisible : " + err.Error()

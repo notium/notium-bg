@@ -91,7 +91,7 @@ L'icône est le logo de Notium, repris de `logos/linux/` du dépôt `notium` (to
 
 `notium-bg run -once` fait un seul passage (avec `-repo <adresse>` pour un autre dépôt que celui de la fenêtre) au premier plan, pratique pour un premier essai. `notium-bg taches` affiche l'état des transcriptions (à faire, en cours, en attente d'une note calme, terminée, en échec, abandonnée).
 
-Le dépôt est cloné dans `~/.local/state/notium-bg/depot`, un clone propre à Notium BG. La clé SSH doit servir sans invite (agent SSH de la session, ou clé déclarée dans `~/.ssh/config`) ; en cas d'échec, la fenêtre et `notium-bg run -once` affichent la réponse de git.
+Le dépôt est cloné dans `~/.local/state/notium-bg/depot`, un clone propre à Notium BG. La clé SSH doit servir sans invite (agent SSH de la session, ou clé déclarée dans `~/.ssh/config`) ; en cas d'échec, la fenêtre l'affiche en bandeau rouge avec la réponse de git, et `notium-bg run -once` l'écrit. Une clé prise dans l'agent du trousseau GNOME n'est pas toujours disponible pour le service (juste après l'ouverture de session, par exemple) : une clé dédiée sans phrase de passe, déclarée dans `~/.ssh/config` sous un alias d'hôte (`Host github-notium-bg`, adresse `git@github-notium-bg:moi/mes-notes.git`), l'évite.
 
 ## Banc d'essai
 

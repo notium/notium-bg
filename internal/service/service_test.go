@@ -415,3 +415,27 @@ func TestQuoteOpensAParagraphAfterALongSilence(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// refusePush simule un envoi impossible : clé SSH refusée par le serveur.
+type refusePush struct{ *gitrepo.Repo }
+
+func (refusePush) Push(context.Context) error {
+	return &gitrepo.Error{Command: "push", Code: 128, Cause: "clé SSH refusée ou indisponible",
+		Output: "git@github.com: Permission denied (publickey)."}
+}
+
+// Bug signalé le 19/12/2026 : une erreur git ne se voyait que dans le
+// journal. Un envoi impossible laissait le passage réussi, et la fenêtre
+// disait tout va bien : le passage est désormais en échec.
+func TestBug20261219PushFailureFailsThePass(t *testing.T) {
+	e := newEnv(t, recording(10))
+	s, store := e.service(refusePush{e.repo})
+	err := s.RunOnce(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "envoi : git push : code 128 (clé SSH refusée") {
+		t.Fatalf("passage : %v", err)
+	}
+	if list := store.List(); len(list) != 1 || list[0].Status != tasks.Waiting {
+		t.Errorf("tâches %+v", list)
+	}
+	e.log.checkPrivate(t)
+}

@@ -1,5 +1,10 @@
 # Notes de version
 
+## Prochaine version
+
+- **Erreurs git signalées dans la fenêtre.** Quand un passage du service échoue sur une commande git (clonage, synchronisation, envoi), un bandeau rouge en haut de la fenêtre le dit, avec la réponse de git, depuis quand le service échoue et quoi faire ; l'en-tête passe à « Service en échec ». Le bandeau disparaît dès qu'un passage réussit. Un envoi impossible met désormais le passage en échec (il passait jusqu'ici pour réussi).
+- **Journal plus parlant.** Une erreur git y dit pourquoi, en mots fixes : « git fetch : code 128 (clé SSH refusée ou indisponible) » au lieu de « code 128 » seul.
+
 ## 0.1.0
 
 Première version de Notium BG, le compagnon de bureau de [Notium](https://github.com/notium/notium) (1.1 ou plus récent) : il transcrit en texte, sur un poste Linux et sans aucun service web, les notes vocales enregistrées dans le dépôt des notes.
