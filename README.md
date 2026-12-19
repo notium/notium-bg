@@ -2,7 +2,7 @@
 
 Notium BG est le compagnon de bureau de [Notium](https://github.com/notium/notium). Il tourne en tâche de fond sur un poste Linux, se synchronise avec le même dépôt de notes que Notium, et transcrit en texte les notes vocales qui y sont enregistrées, en français ou en anglais. Tout est local : aucun service web.
 
-> Version 0.1 : service de fond et fenêtre de suivi. Notes de version : [CHANGELOG.md](CHANGELOG.md).
+> Version 0.2 : service de fond et fenêtre de suivi, qui signale les erreurs du service. Notes de version : [CHANGELOG.md](CHANGELOG.md).
 
 ## Installation (Ubuntu)
 
@@ -22,7 +22,7 @@ Le script :
 
 Une mise à jour garde les réglages, le dépôt associé, les modèles et l'état des transcriptions. Ensuite, ouvrez « Notium BG » (touche Super) pour associer le dépôt des notes.
 
-Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v0.1.0` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour retirer la commande, le service et l'entrée du menu (les modèles, réglages et transcriptions restent).
+Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v0.2.0` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour retirer la commande, le service et l'entrée du menu (les modèles, réglages et transcriptions restent).
 
 ## Fonctionnement
 
@@ -55,7 +55,7 @@ go test ./...                 # tous les tests, à lancer avant chaque construct
 go vet ./...                  # analyse statique
 gofmt -l $(git ls-files '*.go' ':!vendor')   # format : aucune sortie attendue
 go run ./tool/sbom -check     # SBOM à jour
-go build -ldflags "-X main.version=0.1.0" ./cmd/notium-bg
+go build -ldflags "-X main.version=0.2.0" ./cmd/notium-bg
 ./notium-bg -version
 ```
 

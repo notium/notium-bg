@@ -22,7 +22,7 @@ import (
 
 // version est fixée à la construction :
 //
-//	go build -ldflags "-X main.version=0.1.0" ./cmd/notium-bg
+//	go build -ldflags "-X main.version=0.2.0" ./cmd/notium-bg
 var version = "dev"
 
 func main() {
