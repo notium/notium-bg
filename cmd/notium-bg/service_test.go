@@ -2,6 +2,9 @@ package main
 
 import (
 	"bytes"
+	"fmt"
+	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -82,8 +85,8 @@ func TestSystemdExampleMatchesTheCommand(t *testing.T) {
 	}
 }
 
-// L'icône de la fenêtre est le logo de Notium tel quel, la même que celle du
-// menu des applications.
+// L'icône de la fenêtre est le logo de Notium BG, la même que celle du menu
+// des applications.
 func TestWindowIconIsNotiumLogo(t *testing.T) {
 	menu, err := os.ReadFile("../../packaging/icons/org.notium.NotiumBG_256.png")
 	if err != nil {
@@ -91,5 +94,37 @@ func TestWindowIconIsNotiumLogo(t *testing.T) {
 	}
 	if !bytes.Equal(menu, icone) {
 		t.Error("cmd/notium-bg/icone.png diffère de packaging/icons/org.notium.NotiumBG_256.png")
+	}
+}
+
+// Le logo de Notium BG est celui de Notium sur un fond bleu, la couleur
+// d'accent de Notium (#007791, NotiumColors.accent), au lieu du gris #303030
+// de l'application : demande de Bertrand du 19/12/2026.
+func TestLogoBackgroundIsNotiumAccentBlue(t *testing.T) {
+	const accent = "#007791"
+	svg, err := os.ReadFile("../../packaging/icons/org.notium.NotiumBG.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(svg), `<rect x="32" y="32" width="448" height="448" rx="98.56" fill="`+accent+`"/>`) {
+		t.Errorf("le fond du logo vectoriel n'est pas %s", accent)
+	}
+	want := color.NRGBA{0x00, 0x77, 0x91, 0xff}
+	for _, size := range []int{16, 24, 32, 48, 64, 128, 256, 512} {
+		name := fmt.Sprintf("../../packaging/icons/org.notium.NotiumBG_%d.png", size)
+		f, err := os.Open(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := png.Decode(f)
+		f.Close()
+		if err != nil {
+			t.Fatalf("%s : %v", name, err)
+		}
+		// Point de la tuile au-dessus de la vague, loin des coins arrondis.
+		got := color.NRGBAModel.Convert(img.At(size/2, size*15/100)).(color.NRGBA)
+		if got != want {
+			t.Errorf("%s : fond %v, attendu %v (%s)", name, got, want, accent)
+		}
 	}
 }
