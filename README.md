@@ -52,11 +52,12 @@ systemctl --user daemon-reload
 systemctl --user enable --now notium-bg
 ```
 
-Pour la fenêtre de suivi dans le menu des applications :
+Pour trouver la fenêtre de suivi dans les applications d'Ubuntu (touche Super, puis « Notium BG ») :
 
 ```sh
 mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor/256x256/apps
-cp packaging/org.notium.NotiumBG.desktop ~/.local/share/applications/
+sed "s|^Exec=.*|Exec=$HOME/.local/bin/notium-bg fenetre|" packaging/org.notium.NotiumBG.desktop \
+  > ~/.local/share/applications/org.notium.NotiumBG.desktop
 cp cmd/notium-bg/icone.png ~/.local/share/icons/hicolor/256x256/apps/org.notium.NotiumBG.png
 ```
 
