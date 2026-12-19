@@ -154,6 +154,7 @@ func (s *Service) RunOnce(ctx context.Context) error {
 	// Les plus anciens d'abord : le nom commence par la date.
 	sort.Slice(voices, func(a, b int) bool { return filepath.Base(voices[a]) < filepath.Base(voices[b]) })
 
+	var failed error // premier envoi impossible du passage
 	for _, v := range voices {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -188,11 +189,17 @@ func (s *Service) RunOnce(ctx context.Context) error {
 				continue
 			}
 		}
-		if err := s.apply(ctx, &task); err != nil {
+		sendErr, err := s.apply(ctx, &task)
+		if err != nil {
 			return err
 		}
+		if sendErr != nil && failed == nil {
+			failed = sendErr
+		}
 	}
-	return s.cfg.Store.Forget(Keep, s.cfg.Now())
+	// Un envoi impossible n'arrête pas le passage, mais le passage est en
+	// échec : la fenêtre doit le dire (bug signalé le 19/12/2026).
+	return errors.Join(failed, s.cfg.Store.Forget(Keep, s.cfg.Now()))
 }
 
 // settle clôt les tâches dont l'enregistrement n'est plus en attente : son
@@ -301,33 +308,35 @@ func (s *Service) transcribe(ctx context.Context, task *tasks.Task) error {
 	return s.cfg.Store.Put(*task, s.cfg.Now())
 }
 
-// apply insère la citation dans les notes calmes et envoie le commit.
-func (s *Service) apply(ctx context.Context, task *tasks.Task) error {
+// apply insère la citation dans les notes calmes et envoie le commit. Un
+// envoi impossible (clé refusée, réseau…) est rendu dans [sendErr] : la
+// tâche attend le passage suivant, et les autres tâches continuent.
+func (s *Service) apply(ctx context.Context, task *tasks.Task) (sendErr, err error) {
 	for attempt := 1; attempt <= PushAttempts; attempt++ {
 		// La transcription a pu durer : repartir de la dernière version
 		// distante, et abandonner un commit local refusé.
 		if err := s.cfg.Repo.Sync(ctx); err != nil {
-			return fmt.Errorf("synchronisation : %w", err)
+			return nil, fmt.Errorf("synchronisation : %w", err)
 		}
 		done, err := s.commit(ctx, task)
 		if err != nil || done {
-			return err
+			return nil, err
 		}
 		pushErr := s.cfg.Repo.Push(ctx)
 		if pushErr == nil {
 			task.Status, task.Chunks = tasks.Done, nil
 			s.cfg.Log.Info("envoi", "tâche "+task.ID+" : envoyée")
-			return s.cfg.Store.Put(*task, s.cfg.Now())
+			return nil, s.cfg.Store.Put(*task, s.cfg.Now())
 		}
 		if !errors.Is(pushErr, gitrepo.ErrRejected) {
 			s.wait(task, "envoi impossible, nouvel essai au prochain passage")
 			s.cfg.Log.Error("envoi", pushErr)
-			return errors.Join(s.cfg.Store.Put(*task, s.cfg.Now()), s.cfg.Repo.Reset(ctx))
+			return fmt.Errorf("envoi : %w", pushErr), errors.Join(s.cfg.Store.Put(*task, s.cfg.Now()), s.cfg.Repo.Reset(ctx))
 		}
 		s.cfg.Log.Info("envoi refusé", fmt.Sprintf("tâche %s, essai %d : le dépôt a changé, nouvel essai sur la dernière version", task.ID, attempt))
 	}
 	s.wait(task, "envoi refusé à répétition, nouvel essai au prochain passage")
-	return errors.Join(s.cfg.Store.Put(*task, s.cfg.Now()), s.cfg.Repo.Reset(ctx))
+	return nil, errors.Join(s.cfg.Store.Put(*task, s.cfg.Now()), s.cfg.Repo.Reset(ctx))
 }
 
 func (s *Service) wait(task *tasks.Task, reason string) {

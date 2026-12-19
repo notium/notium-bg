@@ -127,6 +127,13 @@ func (r *Runner) report(url string, err error) error {
 	}
 	if err != nil {
 		s.Error = gitrepo.Explain(err)
+		s.Failures, s.FailingSince = 1, now
+		if r.last.Error != "" && url == r.last.Repo {
+			s.Failures, s.FailingSince = max(r.last.Failures, 1)+1, r.last.FailingSince
+			if s.FailingSince.IsZero() {
+				s.FailingSince = r.last.Checked
+			}
+		}
 	} else if url != "" {
 		s.Synced = now
 	}

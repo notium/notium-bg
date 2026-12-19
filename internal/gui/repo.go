@@ -3,6 +3,7 @@ package gui
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"time"
 
@@ -62,6 +63,10 @@ func (v *View) refreshRepo() {
 	}
 	v.associated = s.Repo
 	status, _ := settings.ReadStatus(v.paths.Status)
+	v.status, v.failure = status, ""
+	if status.Error != "" && (status.Repo == s.Repo || status.Repo == "" || v.checkedAfterSettings(status)) {
+		v.failure = status.Error
+	}
 	p.sync.Importance = widget.MediumImportance
 	if s.Repo == "" {
 		p.url.SetText("Aucun dépôt associé")
@@ -84,12 +89,22 @@ func (v *View) refreshRepo() {
 	p.sync.Refresh()
 }
 
+// checkedAfterSettings dit si le dernier passage a suivi l'enregistrement
+// des réglages : son état vaut alors pour eux, même pour un dépôt fixé par
+// NOTIUM_BG_REPO.
+func (v *View) checkedAfterSettings(s settings.Status) bool {
+	info, err := os.Stat(v.paths.Settings)
+	return err != nil || s.Checked.After(info.ModTime())
+}
+
 func syncText(repo string, s settings.Status, loc *time.Location) string {
 	switch {
 	case s.Repo != repo || s.Checked.IsZero():
 		return "En attente du service : le dépôt sera cloné à son prochain passage."
+	case s.Error != "" && !s.Synced.IsZero():
+		return "Dernier passage " + Ago(s.Checked, loc) + " en échec, dernière synchronisation réussie " + Ago(s.Synced, loc)
 	case s.Error != "":
-		return "Dernier passage " + Ago(s.Checked, loc) + ", en échec : " + s.Error
+		return "Dernier passage " + Ago(s.Checked, loc) + " en échec, jamais synchronisé"
 	case !s.Synced.IsZero():
 		return "Synchronisé " + Ago(s.Synced, loc)
 	}

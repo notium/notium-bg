@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/widget"
 
 	"github.com/notium/notium-bg/internal/settings"
 )
@@ -71,8 +72,57 @@ func TestRepoPanelShowsTheServiceStatus(t *testing.T) {
 
 	settings.WriteStatus(paths.Status, settings.Status{Repo: repo, Checked: now, Error: "clonage : git clone : code 128 : Permission denied (publickey)."})
 	v.Refresh()
-	if !strings.Contains(v.repo.sync.Text, "en échec : clonage") || !strings.Contains(v.repo.sync.Text, "publickey") {
+	if !strings.Contains(v.repo.sync.Text, "en échec, jamais synchronisé") {
 		t.Errorf("échec : %q", v.repo.sync.Text)
+	}
+	if a := v.Alert(); !strings.Contains(a, "clonage") || !strings.Contains(a, "publickey") {
+		t.Errorf("bandeau : %q", a)
+	}
+}
+
+// Bug signalé le 19/12/2026 : une erreur git du service (clonage,
+// synchronisation, envoi) ne se voyait que dans le journal, et la fenêtre
+// disait « Service actif ». Elle s'affiche désormais en bandeau, en haut.
+func TestBug20261219GitFailureShownInBanner(t *testing.T) {
+	v, paths := repoView(t)
+	repo := "git@github.com:moi/notes.git"
+	settings.Write(paths.Settings, settings.Settings{Repo: repo})
+	start := time.Now().Add(-10 * time.Minute)
+	settings.WriteStatus(paths.Status, settings.Status{Repo: repo, Checked: time.Now(), Synced: start,
+		Error:    "synchronisation : git fetch : code 128 (clé SSH refusée ou indisponible) : git@github.com: Permission denied (publickey).",
+		Failures: 3, FailingSince: start})
+	v.Refresh()
+	a := v.Alert()
+	for _, want := range []string{"git fetch : code 128", "Permission denied", "3 passages en échec à la suite", "clé dédiée", "réessaie"} {
+		if !strings.Contains(a, want) {
+			t.Errorf("bandeau sans %q : %q", want, a)
+		}
+	}
+	if !v.alert.Visible() || v.service.Importance != widget.DangerImportance || !strings.HasPrefix(v.service.Text, "Service arrêté après un échec") {
+		t.Errorf("en-tête : %q", v.service.Text)
+	}
+
+	settings.WriteStatus(paths.Status, settings.Status{Repo: repo, Checked: time.Now(), Synced: time.Now()})
+	v.Refresh()
+	if v.Alert() != "" || v.alert.Visible() || v.service.Importance == widget.DangerImportance {
+		t.Errorf("bandeau après un passage réussi : %q, %q", v.Alert(), v.service.Text)
+	}
+}
+
+// Un échec sur l'ancien dépôt, avant un changement de dépôt, ne compte pas ;
+// un échec sur un dépôt fixé par NOTIUM_BG_REPO, si.
+func TestBannerIgnoresAnOldRepositoryButNotAnOverride(t *testing.T) {
+	v, paths := repoView(t)
+	settings.WriteStatus(paths.Status, settings.Status{Repo: "git@github.com:moi/ancien.git", Checked: time.Now().Add(-time.Hour), Error: "clonage : git clone : code 128"})
+	settings.Write(paths.Settings, settings.Settings{Repo: "git@github.com:moi/notes.git"})
+	v.Refresh()
+	if v.Alert() != "" {
+		t.Errorf("bandeau pour l'ancien dépôt : %q", v.Alert())
+	}
+	settings.WriteStatus(paths.Status, settings.Status{Repo: "git@github.com:moi/fixe.git", Checked: time.Now().Add(time.Second), Error: "clonage : git clone : code 128"})
+	v.Refresh()
+	if !strings.Contains(v.Alert(), "git clone") {
+		t.Errorf("bandeau absent pour NOTIUM_BG_REPO : %q", v.Alert())
 	}
 }
 

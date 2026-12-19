@@ -49,6 +49,9 @@ type Status struct {
 	Synced time.Time `json:"synced,omitzero"`
 	// Error dit pourquoi le dernier passage a échoué ; vide s'il a réussi.
 	Error string `json:"error,omitempty"`
+	// Failures compte les passages en échec à la suite, depuis FailingSince.
+	Failures     int       `json:"failures,omitempty"`
+	FailingSince time.Time `json:"failing_since,omitzero"`
 }
 
 // ReadStatus lit l'état [path] ; un fichier absent donne un état vide.
