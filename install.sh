@@ -1,0 +1,364 @@
+#!/usr/bin/env bash
+# Installe ou met à jour Notium BG sur un poste Ubuntu, pour l'utilisateur
+# courant : paquets nécessaires, bibliothèques C, commande notium-bg, modèles
+# de transcription, service utilisateur systemd et entrée du menu des
+# applications.
+#
+# Première installation, ou mise à jour vers la dernière version publiée :
+#
+#   curl -fsSL https://raw.githubusercontent.com/notium/notium-bg/main/install.sh | bash
+#
+# Depuis un clone du dépôt, pour installer ce clone tel quel :
+#
+#   ./install.sh
+#
+# Options : ./install.sh --aide
+set -euo pipefail
+
+DEPOT_URL=${NOTIUM_BG_DEPOT_URL:-https://github.com/notium/notium-bg.git}
+
+# Modèles téléchargés à l'installation, vérifiés par leur empreinte SHA-256
+# (celle que Hugging Face publie pour chaque fichier).
+MODELE_URL=https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3.bin
+MODELE_SHA256=64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2
+VAD_URL=https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin
+VAD_SHA256=2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987
+
+data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+case $data_home in /*) ;; *) data_home=$HOME/.local/share ;; esac
+bin_dir=$HOME/.local/bin
+config_dir=$HOME/.config/notium-bg
+unit_dir=$HOME/.config/systemd/user
+models_dir=$data_home/notium-bg/models
+apps_dir=$data_home/applications
+icons_dir=$data_home/icons/hicolor
+source_geree=$data_home/notium-bg/source
+
+aide() {
+  cat <<'AIDE'
+Installe ou met à jour Notium BG pour l'utilisateur courant (Ubuntu).
+
+  install.sh [options]
+
+Sans --source, lancé hors d'un clone (par exemple par curl … | bash), le
+script garde son propre clone dans ~/.local/share/notium-bg/source et y prend
+la dernière version publiée. Relancer la même commande met à jour.
+
+Options :
+  --version V        version à installer (v0.1.0, main…) ; par défaut la
+                     dernière version publiée
+  --source DOSSIER   installe ce clone du dépôt tel quel
+  --gpu | --cpu      avec ou sans la carte graphique (Vulkan) ; par défaut,
+                     la carte graphique si le poste en a une
+  --sans-paquets     n'installe aucun paquet Ubuntu (pas de sudo)
+  --sans-tests       ne lance pas les tests avant la construction
+  --sans-modeles     ne télécharge pas les modèles de transcription
+  --binaire FICHIER  installe cette commande notium-bg déjà construite
+  --desinstaller     retire la commande, le service et l'entrée du menu ;
+                     garde les modèles, les réglages et les transcriptions
+  --aide             cette aide
+AIDE
+}
+
+etape() { printf '\n== %s\n' "$*"; }
+info() { printf '   %s\n' "$*"; }
+erreur() { printf 'Erreur : %s\n' "$*" >&2; exit 1; }
+
+version=
+source_dir=
+gpu=auto
+paquets=1
+tests=1
+modeles=1
+binaire=
+desinstaller=0
+args=("$@")
+while [ $# -gt 0 ]; do
+  case $1 in
+    --version) [ $# -ge 2 ] || erreur "--version attend une valeur"; version=$2; shift ;;
+    --version=*) version=${1#*=} ;;
+    --source) [ $# -ge 2 ] || erreur "--source attend un dossier"; source_dir=$2; shift ;;
+    --source=*) source_dir=${1#*=} ;;
+    --gpu) gpu=vulkan ;;
+    --cpu) gpu=cpu ;;
+    --sans-paquets) paquets=0 ;;
+    --sans-tests) tests=0 ;;
+    --sans-modeles) modeles=0 ;;
+    --binaire) [ $# -ge 2 ] || erreur "--binaire attend un fichier"; binaire=$2; shift ;;
+    --binaire=*) binaire=${1#*=} ;;
+    --desinstaller) desinstaller=1 ;;
+    -h | --aide | --help) aide; exit 0 ;;
+    *) erreur "option inconnue : $1 (voir --aide)" ;;
+  esac
+  shift
+done
+
+[ "$(id -u)" != 0 ] || erreur "lancez ce script avec votre compte, sans sudo : le service est propre à l'utilisateur."
+
+# systemctl --user, sans échouer si la session n'a pas de gestionnaire
+# systemd (connexion SSH sans session graphique, conteneur…).
+systemd_ok() { systemctl --user show-environment > /dev/null 2>&1; }
+
+desinstaller_tout() {
+  etape "Désinstallation de Notium BG"
+  if systemd_ok; then
+    systemctl --user disable --now notium-bg.service > /dev/null 2>&1 || true
+  fi
+  rm -f "$unit_dir/notium-bg.service" "$bin_dir/notium-bg" "$apps_dir/org.notium.NotiumBG.desktop"
+  rm -f "$icons_dir"/*/apps/org.notium.NotiumBG.png "$icons_dir/scalable/apps/org.notium.NotiumBG.svg"
+  if systemd_ok; then systemctl --user daemon-reload || true; fi
+  info "Commande, service et entrée du menu retirés."
+  info "Gardés, à supprimer à la main si besoin :"
+  info "  modèles et clone d'installation : $data_home/notium-bg"
+  info "  réglages : $config_dir"
+  info "  clone des notes, état des transcriptions, journal : ${XDG_STATE_HOME:-$HOME/.local/state}/notium-bg"
+}
+
+if [ "$desinstaller" = 1 ]; then
+  desinstaller_tout
+  exit 0
+fi
+
+# --- Où prendre le code ------------------------------------------------------
+
+est_un_clone() { [ -f "$1/go.mod" ] && [ -d "$1/cmd/notium-bg" ] && grep -q '^module github.com/notium/notium-bg$' "$1/go.mod"; }
+
+if [ -z "$source_dir" ] && [ -z "$binaire" ]; then
+  script_dir=
+  if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then
+    script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+  fi
+  if [ -n "$script_dir" ] && est_un_clone "$script_dir" && [ -z "$version" ]; then
+    source_dir=$script_dir
+  else
+    # Clone propre à l'installation : on y prend la version demandée, puis
+    # on passe la main au install.sh de cette version.
+    command -v git > /dev/null || {
+      [ "$paquets" = 1 ] || erreur "git est nécessaire"
+      sudo apt-get update -q && sudo apt-get install -y -q git ca-certificates
+    }
+    etape "Code source de Notium BG"
+    if [ -d "$source_geree/.git" ]; then
+      git -C "$source_geree" fetch -q --tags --force --prune origin
+    else
+      rm -rf "$source_geree"
+      mkdir -p "$(dirname "$source_geree")"
+      git clone -q "$DEPOT_URL" "$source_geree"
+    fi
+    if [ -z "$version" ]; then
+      version=$(git -C "$source_geree" tag -l 'v[0-9]*' --sort=-v:refname | head -n 1)
+      [ -n "$version" ] || { version=main; info "Aucune version publiée : branche main."; }
+    fi
+    if git -C "$source_geree" rev-parse -q --verify "refs/tags/$version" > /dev/null; then
+      ref=refs/tags/$version
+    elif git -C "$source_geree" rev-parse -q --verify "refs/remotes/origin/$version" > /dev/null; then
+      ref=refs/remotes/origin/$version
+    else
+      erreur "version introuvable : $version"
+    fi
+    git -C "$source_geree" checkout -q -f --detach "$ref"
+    git -C "$source_geree" clean -q -fd -e third_party/
+    info "Version $version"
+    # Le install.sh de la version choisie fait la suite.
+    passe=()
+    skip=0
+    for a in "${args[@]}"; do
+      if [ "$skip" = 1 ]; then skip=0; continue; fi
+      case $a in
+        --version) skip=1 ;;
+        --version=*) ;;
+        *) passe+=("$a") ;;
+      esac
+    done
+    exec bash "$source_geree/install.sh" --source "$source_geree" ${passe[@]+"${passe[@]}"}
+  fi
+fi
+
+if [ -n "$source_dir" ]; then
+  source_dir=$(cd "$source_dir" && pwd)
+  est_un_clone "$source_dir" || erreur "$source_dir n'est pas un clone de notium-bg"
+fi
+
+# Fichiers d'installation (service, icônes…) : ceux du clone, ou ceux à côté
+# du script avec --binaire.
+if [ -n "$source_dir" ]; then
+  fichiers=$source_dir
+else
+  fichiers=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+fi
+[ -f "$fichiers/packaging/systemd/notium-bg.service" ] || erreur "fichiers d'installation introuvables dans $fichiers"
+
+if [ -f /etc/os-release ]; then
+  # shellcheck disable=SC1091
+  . /etc/os-release
+  case " ${ID:-} ${ID_LIKE:-} " in
+    *" ubuntu "* | *" debian "*) ;;
+    *) info "Attention : ce script est prévu pour Ubuntu (système trouvé : ${PRETTY_NAME:-inconnu})." ;;
+  esac
+fi
+
+if [ "$gpu" = auto ]; then
+  gpu=cpu
+  if compgen -G '/dev/dri/renderD*' > /dev/null; then gpu=vulkan; fi
+fi
+
+# --- Paquets Ubuntu ------------------------------------------------------------
+
+go_suffisant() { # go ≥ 1.21 sait télécharger la version fixée dans go.mod
+  command -v go > /dev/null || return 1
+  local v
+  v=$(go env GOVERSION 2> /dev/null) || return 1
+  v=${v#go}
+  local maj=${v%%.*} reste=${v#*.}
+  local min=${reste%%[!0-9]*}
+  [ "${maj:-0}" -gt 1 ] || { [ "${maj:-0}" -eq 1 ] && [ "${min:-0}" -ge 21 ]; }
+}
+
+if [ "$paquets" = 1 ] && [ -z "$binaire" ]; then
+  etape "Paquets Ubuntu"
+  voulus=(git ca-certificates curl cmake build-essential pkg-config
+    libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev
+    libxi-dev libxxf86vm-dev libwayland-dev libxkbcommon-dev)
+  [ "$gpu" = vulkan ] && voulus+=(libvulkan-dev glslc spirv-headers mesa-vulkan-drivers)
+  go_suffisant || voulus+=(golang-go)
+  manquants=()
+  for p in "${voulus[@]}"; do
+    [ "$(dpkg-query -W -f='${Status}' "$p" 2> /dev/null || true)" = "install ok installed" ] || manquants+=("$p")
+  done
+  if [ ${#manquants[@]} -gt 0 ]; then
+    info "À installer (sudo) : ${manquants[*]}"
+    sudo apt-get update -q
+    sudo apt-get install -y -q --no-install-recommends "${manquants[@]}"
+  else
+    info "Déjà installés."
+  fi
+elif [ "$modeles" = 1 ]; then
+  command -v curl > /dev/null || erreur "curl est nécessaire pour télécharger les modèles"
+fi
+
+# --- Construction ------------------------------------------------------------
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+if [ -z "$binaire" ]; then
+  go_suffisant || erreur "Go 1.21 ou plus récent est nécessaire (paquet golang-go)"
+  # La version exacte de Go (go.mod) est téléchargée au besoin, même si le
+  # paquet Ubuntu fixe GOTOOLCHAIN=local.
+  export GOTOOLCHAIN=auto
+  cd "$source_dir"
+
+  etape "Bibliothèques C (libopus, whisper.cpp) — $([ "$gpu" = vulkan ] && echo "carte graphique, Vulkan" || echo "processeur seul")"
+  info "Compilation : quelques minutes la première fois."
+  if [ "$gpu" = vulkan ]; then GPU=vulkan tool/deps/build.sh; else GPU='' tool/deps/build.sh; fi
+  # shellcheck disable=SC1091
+  source tool/deps/env.sh
+
+  if [ "$tests" = 1 ]; then
+    etape "Tests"
+    go test ./... > "$tmp/tests.log" 2>&1 || {
+      cat "$tmp/tests.log" >&2
+      erreur "les tests ont échoué : rien n'a été installé (--sans-tests pour passer outre)"
+    }
+    info "Tous les tests passent."
+  fi
+
+  etape "Construction de notium-bg"
+  v=$(git describe --tags --always --dirty 2> /dev/null || echo dev)
+  v=${v#v}
+  go build -trimpath -ldflags "-X main.version=$v" -o "$tmp/notium-bg" ./cmd/notium-bg
+  binaire=$tmp/notium-bg
+fi
+[ -x "$binaire" ] || erreur "commande introuvable ou non exécutable : $binaire"
+nouvelle=$("$binaire" -version) || erreur "$binaire ne démarre pas"
+info "$nouvelle"
+
+# --- Modèles -------------------------------------------------------------------
+
+telecharger() { # url fichier algorithme empreinte
+  local url=$1 dest=$2 algo=$3 attendu=$4
+  if [ -s "$dest" ]; then
+    info "$(basename "$dest") : déjà présent."
+    return
+  fi
+  info "Téléchargement de $(basename "$dest")…"
+  curl -fL --retry 3 --continue-at - --progress-bar -o "$dest.part" "$url"
+  local obtenu
+  obtenu=$("${algo}sum" "$dest.part" | cut -d' ' -f1)
+  if [ "$obtenu" != "$attendu" ]; then
+    rm -f "$dest.part"
+    erreur "empreinte inattendue pour $(basename "$dest") ($obtenu)"
+  fi
+  mv "$dest.part" "$dest"
+}
+
+if [ "$modeles" = 1 ]; then
+  etape "Modèles de transcription ($models_dir)"
+  mkdir -p "$models_dir"
+  telecharger "$VAD_URL" "$models_dir/ggml-silero-v6.2.0.bin" sha256 "$VAD_SHA256"
+  if [ ! -s "$models_dir/ggml-large-v3.bin" ]; then info "Whisper large-v3 : 2,9 Go, cela peut prendre un moment."; fi
+  telecharger "$MODELE_URL" "$models_dir/ggml-large-v3.bin" sha256 "$MODELE_SHA256"
+fi
+
+# --- Installation ------------------------------------------------------------
+
+etape "Installation"
+mkdir -p "$bin_dir" "$config_dir" "$unit_dir" "$apps_dir"
+ancienne=
+[ -x "$bin_dir/notium-bg" ] && ancienne=$("$bin_dir/notium-bg" -version 2> /dev/null || true)
+# Remplacement d'un seul coup : le service en cours garde l'ancienne commande
+# jusqu'à son redémarrage.
+install -m 755 "$binaire" "$bin_dir/.notium-bg.nouveau"
+mv -f "$bin_dir/.notium-bg.nouveau" "$bin_dir/notium-bg"
+info "Commande : $bin_dir/notium-bg"
+
+install -m 644 "$fichiers/packaging/systemd/notium-bg.service" "$unit_dir/notium-bg.service"
+if [ ! -e "$config_dir/notium-bg.env" ]; then
+  install -m 600 "$fichiers/packaging/systemd/notium-bg.env.exemple" "$config_dir/notium-bg.env"
+  info "Réglages avancés : $config_dir/notium-bg.env"
+else
+  info "Réglages avancés gardés : $config_dir/notium-bg.env"
+fi
+
+for s in 16 24 32 48 64 128 256 512; do
+  install -D -m 644 "$fichiers/packaging/icons/org.notium.NotiumBG_$s.png" "$icons_dir/${s}x${s}/apps/org.notium.NotiumBG.png"
+done
+install -D -m 644 "$fichiers/packaging/icons/org.notium.NotiumBG.svg" "$icons_dir/scalable/apps/org.notium.NotiumBG.svg"
+sed "s|^Exec=.*|Exec=$bin_dir/notium-bg fenetre|" "$fichiers/packaging/org.notium.NotiumBG.desktop" \
+  > "$apps_dir/org.notium.NotiumBG.desktop"
+command -v gtk-update-icon-cache > /dev/null && gtk-update-icon-cache -q -f -t "$icons_dir" 2> /dev/null || true
+command -v update-desktop-database > /dev/null && update-desktop-database -q "$apps_dir" 2> /dev/null || true
+info "Entrée du menu : « Notium BG »"
+
+etape "Service"
+if systemd_ok; then
+  systemctl --user daemon-reload
+  systemctl --user enable notium-bg.service > /dev/null 2>&1
+  if systemctl --user is-active --quiet notium-bg.service; then
+    systemctl --user restart notium-bg.service
+    info "Service redémarré sur la nouvelle version."
+  else
+    systemctl --user start notium-bg.service
+    info "Service démarré ; il démarrera aussi à chaque ouverture de session."
+  fi
+else
+  info "Pas de systemd utilisateur dans cette session : service installé mais pas démarré."
+  info "Depuis une session de bureau : systemctl --user enable --now notium-bg"
+fi
+
+etape "Terminé"
+if [ -n "$ancienne" ] && [ "$ancienne" != "$nouvelle" ]; then
+  info "Mise à jour : $ancienne → $nouvelle"
+else
+  info "$nouvelle installé."
+fi
+case ":$PATH:" in
+  *":$bin_dir:"*) ;;
+  *) info "Ajoutez $bin_dir à votre PATH (ou ouvrez une nouvelle session) pour lancer notium-bg directement." ;;
+esac
+if [ ! -s "$config_dir/reglages.json" ]; then
+  info "Associez maintenant le dépôt des notes : touche Super, puis « Notium BG »"
+  info "(ou $bin_dir/notium-bg fenetre)."
+fi
+info "État du service : systemctl --user status notium-bg"
+info "Mise à jour : relancer la même commande d'installation."
