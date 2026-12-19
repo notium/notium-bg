@@ -58,8 +58,11 @@ type Chunk struct {
 type Task struct {
 	// ID identifie la tâche dans le journal sans nommer l'enregistrement
 	// (CA-BG-9).
-	ID       string    `json:"id"`
-	Voice    string    `json:"voice"` // chemin relatif au dépôt
+	ID    string `json:"id"`
+	Voice string `json:"voice"` // chemin relatif au dépôt
+	// Note est la note qui cite l'enregistrement, pour l'interface de suivi
+	// seulement : elle ne va jamais au journal.
+	Note     string    `json:"note,omitempty"`
 	Status   Status    `json:"status"`
 	Reason   string    `json:"reason,omitempty"`
 	Created  time.Time `json:"created"`

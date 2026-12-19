@@ -337,9 +337,10 @@ func TestSilentRecordingOnlySendsTheTranscript(t *testing.T) {
 	}
 }
 
-// Une ligne {{Voice}} retirée avant que la note soit calme : la tâche est
-// abandonnée, rien n'est envoyé.
-func TestRemovedLineDropsTheTask(t *testing.T) {
+// Une ligne {{Voice}} retirée après la transcription : seul le fichier de
+// transcription est écrit, et la tâche le dit (conception, section
+// « Insertion »).
+func TestRemovedLineStillSendsTheTranscript(t *testing.T) {
 	e := newEnv(t, recording(10))
 	e.now = time.Now()
 	e.run(nil)
@@ -347,8 +348,33 @@ func TestRemovedLineDropsTheTask(t *testing.T) {
 	e.now = time.Now().Add(time.Hour)
 	store := e.run(nil)
 	task, _ := store.Get(voice)
-	if task.Status != tasks.Dropped || len(task.Chunks) != 0 {
+	if task.Status != tasks.Done || !strings.Contains(task.Reason, "seul le fichier de transcription") || task.Note != note {
 		t.Errorf("tâche %+v", task)
+	}
+	if commits := e.commits(); commits[0] != "Notium BG|Transcription : 20261219_090000_000001.ogg" {
+		t.Errorf("commits %q", commits)
+	}
+	e.phone.Pull()
+	if got := e.phone.Read(note); got != "# Courses\n" {
+		t.Errorf("note modifiée : %q", got)
+	}
+	if files := gittest.Git(t, e.phone.Dir, "show", "--name-only", "--format=", "HEAD"); files != voicenotes.TranscriptPath(voice) {
+		t.Errorf("fichiers du commit : %q", files)
+	}
+}
+
+// Une ligne {{Voice}} retirée avant la fin de la transcription : la tâche est
+// abandonnée, rien n'est envoyé.
+func TestRemovedLineBeforeTranscriptionDropsTheTask(t *testing.T) {
+	e := newEnv(t, recording(10))
+	e.engine.fail = func(int) error { return errors.New("moteur indisponible") }
+	e.run(nil)
+	e.phone.Commit("Ligne retirée", map[string]string{note: "# Courses\n"})
+	e.engine.fail = nil
+	store := e.run(nil)
+	task, _ := store.Get(voice)
+	if task.Status != tasks.Dropped || len(e.engine.calls()) != 0 {
+		t.Errorf("tâche %+v, %d transcriptions", task, len(e.engine.calls()))
 	}
 	if commits := e.commits(); commits[0] != "Notium|Ligne retirée" {
 		t.Errorf("commits %q", commits)

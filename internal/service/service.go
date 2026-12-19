@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -133,19 +134,23 @@ func (s *Service) RunOnce(ctx context.Context) error {
 		return fmt.Errorf("parcours des notes : %w", err)
 	}
 	pending := map[string]bool{}
+	notes := map[string]string{} // première note qui cite chaque enregistrement
 	var voices []string
 	for _, r := range refs {
 		if !pending[r.Voice] {
 			pending[r.Voice] = true
+			notes[r.Voice] = r.Note
 			voices = append(voices, r.Voice)
 		}
 	}
+	uncited, err := s.settle(pending)
+	if err != nil {
+		return err
+	}
+	voices = append(voices, uncited...)
 	// Les plus anciens d'abord : le nom commence par la date.
 	sort.Slice(voices, func(a, b int) bool { return filepath.Base(voices[a]) < filepath.Base(voices[b]) })
 
-	if err := s.settle(pending); err != nil {
-		return err
-	}
 	for _, v := range voices {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -153,6 +158,12 @@ func (s *Service) RunOnce(ctx context.Context) error {
 		task, err := s.cfg.Store.Ensure(v, s.cfg.Now())
 		if err != nil {
 			return err
+		}
+		if n, ok := notes[v]; ok && task.Note != n {
+			task.Note = n
+			if err := s.cfg.Store.Put(task, s.cfg.Now()); err != nil {
+				return err
+			}
 		}
 		if task.Status == tasks.Failed && task.Attempts >= tasks.MaxAttempts {
 			continue
@@ -182,24 +193,35 @@ func (s *Service) RunOnce(ctx context.Context) error {
 }
 
 // settle clôt les tâches dont l'enregistrement n'est plus en attente : son
-// fichier de transcription est arrivé d'ailleurs, ou plus aucune note ne le
-// cite.
-func (s *Service) settle(pending map[string]bool) error {
+// fichier de transcription est arrivé d'ailleurs, l'enregistrement a été
+// supprimé, ou plus aucune note ne le cite alors qu'il n'est pas encore
+// transcrit. Elle rend les enregistrements déjà transcrits dont la ligne
+// {{Voice}} a été retirée : leur fichier de transcription est quand même
+// écrit (conception, section « Insertion »).
+func (s *Service) settle(pending map[string]bool) ([]string, error) {
+	var uncited []string
 	for _, t := range s.cfg.Store.List() {
 		if pending[t.Voice] || t.Status == tasks.Done || t.Status == tasks.Dropped {
 			continue
 		}
-		t.Status, t.Reason = tasks.Dropped, "l'enregistrement n'est plus cité par une note"
-		if s.exists(voicenotes.TranscriptPath(t.Voice)) {
+		switch {
+		case s.exists(voicenotes.TranscriptPath(t.Voice)):
 			t.Reason = "transcription déjà présente dans le dépôt"
+		case !s.exists(t.Voice):
+			t.Reason = "l'enregistrement a été supprimé"
+		case t.Complete:
+			uncited = append(uncited, t.Voice)
+			continue
+		default:
+			t.Reason = "l'enregistrement n'est plus cité par une note"
 		}
-		t.Chunks = nil
+		t.Status, t.Chunks = tasks.Dropped, nil
 		s.cfg.Log.Info("abandon", "tâche "+t.ID+" : "+t.Reason)
 		if err := s.cfg.Store.Put(t, s.cfg.Now()); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return uncited, nil
 }
 
 func (s *Service) closeEngine() {
@@ -290,8 +312,8 @@ func (s *Service) apply(ctx context.Context, task *tasks.Task) error {
 		}
 		pushErr := s.cfg.Repo.Push(ctx)
 		if pushErr == nil {
-			task.Status, task.Reason, task.Chunks = tasks.Done, "", nil
-			s.cfg.Log.Info("envoi", "tâche "+task.ID+" : citation et transcription envoyées")
+			task.Status, task.Chunks = tasks.Done, nil
+			s.cfg.Log.Info("envoi", "tâche "+task.ID+" : envoyée")
 			return s.cfg.Store.Put(*task, s.cfg.Now())
 		}
 		if !errors.Is(pushErr, gitrepo.ErrRejected) {
@@ -331,11 +353,8 @@ func (s *Service) commit(ctx context.Context, task *tasks.Task) (done bool, err 
 			notes = append(notes, r.Note)
 		}
 	}
-	if len(notes) == 0 {
-		task.Status, task.Reason, task.Chunks = tasks.Dropped, "l'enregistrement n'est plus cité par une note", nil
-		return true, s.cfg.Store.Put(*task, s.cfg.Now())
-	}
 	now := s.cfg.Now()
+	task.Reason = ""
 	for _, n := range notes {
 		changed, err := s.cfg.Repo.LastChange(ctx, n)
 		if err != nil {
@@ -350,13 +369,19 @@ func (s *Service) commit(ctx context.Context, task *tasks.Task) (done bool, err 
 	result := task.Result()
 	quote := Quote(result.Segments)
 	paths := []string{voicenotes.TranscriptPath(task.Voice)}
+	switch {
+	case len(notes) == 0:
+		task.Reason = "ligne {{Voice}} retirée de la note : seul le fichier de transcription est écrit"
+	case strings.TrimSpace(quote) == "":
+		task.Reason = "aucune parole : seul le fichier de transcription est écrit"
+	}
 	for _, n := range notes {
-		path := s.abs(n)
-		info, err := os.Stat(path)
+		file := s.abs(n)
+		info, err := os.Stat(file)
 		if err != nil {
 			return false, err
 		}
-		data, err := os.ReadFile(path)
+		data, err := os.ReadFile(file)
 		if err != nil {
 			return false, err
 		}
@@ -364,7 +389,7 @@ func (s *Service) commit(ctx context.Context, task *tasks.Task) (done bool, err 
 		if count == 0 {
 			continue // Transcription vide : seul le fichier de transcription part.
 		}
-		if err := atomicfile.Write(path, []byte(text), info.Mode().Perm()); err != nil {
+		if err := atomicfile.Write(file, []byte(text), info.Mode().Perm()); err != nil {
 			return false, err
 		}
 		paths = append(paths, n)
@@ -372,7 +397,11 @@ func (s *Service) commit(ctx context.Context, task *tasks.Task) (done bool, err 
 	if err := voicenotes.NewTranscript(task.Voice, task.Engine, result, now).Write(s.cfg.Repo.Root(), task.Voice); err != nil {
 		return false, err
 	}
-	if err := s.cfg.Repo.Commit(ctx, paths, "Transcription : "+notes[0]); err != nil {
+	subject := path.Base(task.Voice)
+	if len(notes) > 0 {
+		subject = notes[0]
+	}
+	if err := s.cfg.Repo.Commit(ctx, paths, "Transcription : "+subject); err != nil {
 		return false, err
 	}
 	return false, nil
