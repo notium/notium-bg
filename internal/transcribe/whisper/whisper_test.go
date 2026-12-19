@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/notium/notium-bg/internal/transcribe"
 )
@@ -61,5 +62,19 @@ func TestRejectsOtherLanguagesAndCancelledContexts(t *testing.T) {
 func TestMissingModel(t *testing.T) {
 	if _, err := Open("/nonexistent/ggml-large-v3.bin", Config{}); err == nil {
 		t.Error("modèle absent accepté")
+	}
+}
+
+// Bug du premier mot coupé, relevé au banc d'essai du 19/12/2026 : avec la
+// marge par défaut de whisper.cpp (30 ms), la détection d'activité vocale
+// retirait le début des phrases qui commencent sans silence.
+func TestBugPremierMotCoupe19122026VADKeepsAMargin(t *testing.T) {
+	e, err := Open(testModel(t), Config{Threads: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	if e.cfg.VADPad < 200*time.Millisecond {
+		t.Errorf("marge VAD %v, au moins 200 ms attendus", e.cfg.VADPad)
 	}
 }

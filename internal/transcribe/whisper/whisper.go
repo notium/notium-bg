@@ -40,8 +40,16 @@ type Config struct {
 	// VADModel est le chemin du modèle de détection d'activité vocale
 	// (Silero, format ggml) ; vide, pas de détection.
 	VADModel string
+	// VADPad est la marge gardée avant et après chaque passage de parole
+	// détecté ; 0 = 300 ms. La valeur par défaut de whisper.cpp (30 ms)
+	// coupe le premier mot d'une phrase qui commence sans silence : 44
+	// fichiers sur 200 en anglais au banc d'essai du 19/12/2026.
+	VADPad time.Duration
 	// BeamSize est la largeur de la recherche en faisceau ; 0 = 5.
 	BeamSize int
+	// Verbose laisse whisper.cpp écrire son journal technique (carte
+	// graphique utilisée, temps par étape) sur la sortie d'erreur.
+	Verbose bool
 }
 
 // Engine transcrit avec un modèle Whisper chargé en mémoire. Une seule
@@ -57,12 +65,17 @@ var silenceOnce sync.Once
 
 // Open charge le modèle [model] (fichier ggml).
 func Open(model string, cfg Config) (*Engine, error) {
-	silenceOnce.Do(func() { C.notium_silence_logs() })
+	if !cfg.Verbose {
+		silenceOnce.Do(func() { C.notium_silence_logs() })
+	}
 	if cfg.Threads <= 0 {
 		cfg.Threads = runtime.NumCPU()
 	}
 	if cfg.BeamSize <= 0 {
 		cfg.BeamSize = 5
+	}
+	if cfg.VADPad <= 0 {
+		cfg.VADPad = 300 * time.Millisecond
 	}
 	cpath := C.CString(model)
 	defer C.free(unsafe.Pointer(cpath))
@@ -140,6 +153,7 @@ func (e *Engine) Transcribe(ctx context.Context, pcm []float32, opts transcribe.
 		defer C.free(unsafe.Pointer(cvad))
 		params.vad = true
 		params.vad_model_path = cvad
+		params.vad_params.speech_pad_ms = C.int(e.cfg.VADPad.Milliseconds())
 	}
 
 	if C.whisper_full(e.ctx, params, (*C.float)(unsafe.Pointer(&pcm[0])), C.int(len(pcm))) != 0 {

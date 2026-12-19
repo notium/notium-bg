@@ -34,6 +34,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	model := fs.String("model", "", "modèle Whisper au format ggml (obligatoire)")
 	vad := fs.String("vad-model", "", "modèle Silero VAD au format ggml (facultatif)")
+	vadPad := fs.Duration("vad-pad", 0, "marge autour de chaque passage de parole (0 = 300ms)")
+	verbose := fs.Bool("v", false, "afficher le journal technique de whisper.cpp (carte graphique utilisée…)")
 	gpu := fs.Bool("gpu", true, "utiliser la carte graphique si le moteur la prend en charge")
 	threads := fs.Int("threads", 0, "fils de calcul (0 = tous les cœurs)")
 	fleurs := fs.String("fleurs", "", "dossier d'une langue du jeu FLEURS (fr_fr, en_us)")
@@ -71,7 +73,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	engine, err := whisper.Open(*model, whisper.Config{Threads: *threads, GPU: *gpu, VADModel: *vad})
+	engine, err := whisper.Open(*model, whisper.Config{Threads: *threads, GPU: *gpu, VADModel: *vad, VADPad: *vadPad, Verbose: *verbose})
 	if err != nil {
 		fmt.Fprintln(stderr, "notium-bench :", err)
 		return 1
