@@ -78,3 +78,42 @@ func TestIDDoesNotNameTheRecording(t *testing.T) {
 		t.Errorf("identifiant %q", id)
 	}
 }
+
+func TestReadKeepsRunningTasks(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "taches.json")
+	s, _ := Open(path)
+	task, _ := s.Ensure(voice, t0)
+	task.Status = Running
+	s.Put(task, t0)
+	list, err := Read(path)
+	if err != nil || len(list) != 1 || list[0].Status != Running {
+		t.Errorf("lecture %+v, %v", list, err)
+	}
+	if list, err := Read(filepath.Join(t.TempDir(), "absent.json")); err != nil || list != nil {
+		t.Errorf("état absent : %v, %v", list, err)
+	}
+}
+
+func TestRetryRequestResetsAFailedTask(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "taches.json")
+	s, _ := Open(path)
+	task, _ := s.Ensure(voice, t0)
+	task.Status, task.Attempts, task.Reason = Failed, MaxAttempts, "décodage"
+	s.Put(task, t0)
+	if err := RequestRetry(path, "../../etc"); err == nil {
+		t.Error("identifiant invalide accepté")
+	}
+	if err := RequestRetry(path, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ApplyRetries(t0); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.Get(voice)
+	if got.Status != Todo || got.Attempts != 0 || got.Reason != "" {
+		t.Errorf("tâche %+v", got)
+	}
+	if entries, _ := os.ReadDir(retryDir(path)); len(entries) != 0 {
+		t.Errorf("demandes restantes : %v", entries)
+	}
+}

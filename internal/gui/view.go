@@ -1,0 +1,169 @@
+package gui
+
+import (
+	"net/url"
+	"time"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
+
+	"github.com/notium/notium-bg/internal/instance"
+	"github.com/notium/notium-bg/internal/tasks"
+)
+
+// Paths sont les fichiers lus par l'interface.
+type Paths struct {
+	State   string // état des tâches (taches.json)
+	Lock    string // verrou du service
+	Journal string // dossier du journal
+}
+
+// View est le contenu de la fenêtre de suivi.
+type View struct {
+	app     fyne.App
+	paths   Paths
+	loc     *time.Location
+	service *widget.Label
+	summary *widget.Label
+	list    *widget.List
+	empty   *widget.Label
+	rows    []Row
+	// Err est la dernière erreur de lecture, affichée dans l'en-tête.
+	Err error
+}
+
+// New prépare la vue ; [Refresh] la remplit.
+func New(app fyne.App, paths Paths) *View {
+	v := &View{app: app, paths: paths, loc: time.Local}
+	v.service = widget.NewLabel("")
+	v.service.TextStyle = fyne.TextStyle{Bold: true}
+	v.summary = widget.NewLabel("")
+	v.empty = widget.NewLabel("Les notes vocales enregistrées avec Notium apparaîtront ici.")
+	v.empty.Alignment = fyne.TextAlignCenter
+	v.list = widget.NewList(
+		func() int { return len(v.rows) },
+		v.newItem,
+		func(id widget.ListItemID, o fyne.CanvasObject) { v.fill(id, o) },
+	)
+	v.list.OnSelected = func(widget.ListItemID) { v.list.UnselectAll() }
+	return v
+}
+
+// Content rend le contenu de la fenêtre.
+func (v *View) Content() fyne.CanvasObject {
+	journal := widget.NewButtonWithIcon("Ouvrir le journal", theme.FolderOpenIcon(), func() {
+		v.app.OpenURL(&url.URL{Scheme: "file", Path: v.paths.Journal})
+	})
+	header := container.NewBorder(nil, nil, nil, journal, container.NewVBox(v.service, v.summary))
+	return container.NewBorder(container.NewVBox(header, widget.NewSeparator()), nil, nil, nil,
+		container.NewStack(v.empty, v.list))
+}
+
+// Refresh relit l'état des tâches et le verrou du service.
+func (v *View) Refresh() {
+	list, err := tasks.Read(v.paths.State)
+	v.Err = err
+	v.rows = Rows(list, v.loc)
+	if instance.Running(v.paths.Lock) {
+		v.service.SetText("Service actif")
+		v.service.Importance = widget.SuccessImportance
+	} else {
+		v.service.SetText("Service arrêté : systemctl --user start notium-bg")
+		v.service.Importance = widget.WarningImportance
+	}
+	v.service.Refresh()
+	summary := Summary(list)
+	if err != nil {
+		summary = "État des tâches illisible : " + err.Error()
+	}
+	v.summary.SetText(summary)
+	if len(v.rows) == 0 {
+		v.empty.Show()
+	} else {
+		v.empty.Hide()
+	}
+	v.list.Refresh()
+}
+
+// Rows rend les lignes affichées.
+func (v *View) Rows() []Row { return v.rows }
+
+// item est le gabarit d'une ligne.
+type item struct {
+	widget.BaseWidget
+	title, detail, state *widget.Label
+	progress             *widget.ProgressBar
+	retry                *widget.Button
+	box                  *fyne.Container
+}
+
+func (it *item) CreateRenderer() fyne.WidgetRenderer {
+	return widget.NewSimpleRenderer(it.box)
+}
+
+func (v *View) newItem() fyne.CanvasObject {
+	it := &item{
+		title:    widget.NewLabelWithStyle("", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		detail:   widget.NewLabel(""),
+		state:    widget.NewLabel(""),
+		progress: widget.NewProgressBar(),
+		retry:    widget.NewButtonWithIcon("Réessayer", theme.ViewRefreshIcon(), nil),
+	}
+	it.state.Truncation = fyne.TextTruncateEllipsis
+	it.title.Truncation = fyne.TextTruncateEllipsis
+	bar := container.NewGridWrap(fyne.NewSize(160, it.progress.MinSize().Height), it.progress)
+	it.box = container.NewVBox(
+		container.NewBorder(nil, nil, nil, it.detail, it.title),
+		container.NewBorder(nil, nil, nil, container.NewHBox(bar, it.retry), it.state))
+	it.ExtendBaseWidget(it)
+	return it
+}
+
+func (v *View) fill(id widget.ListItemID, o fyne.CanvasObject) {
+	if id < 0 || id >= len(v.rows) {
+		return
+	}
+	r, it := v.rows[id], o.(*item)
+	it.title.SetText(r.Title)
+	it.detail.SetText(r.Detail)
+	it.state.SetText(r.State)
+	switch r.Status {
+	case tasks.Failed:
+		it.state.Importance = widget.DangerImportance
+	case tasks.Running:
+		it.state.Importance = widget.HighImportance
+	default:
+		it.state.Importance = widget.MediumImportance
+	}
+	it.state.Refresh()
+	if r.Progress >= 0 {
+		it.progress.SetValue(r.Progress)
+		it.progress.Show()
+	} else {
+		it.progress.Hide() // La place reste réservée : les lignes gardent leur alignement.
+	}
+	if r.CanRetry {
+		it.retry.OnTapped = func() { v.Retry(r.ID) }
+		it.retry.Enable()
+		it.retry.Show()
+	} else {
+		it.retry.Hide()
+	}
+}
+
+// Retry demande au service de relancer la tâche [id].
+func (v *View) Retry(id string) {
+	if err := tasks.RequestRetry(v.paths.State, id); err != nil {
+		v.summary.SetText("Relance impossible : " + err.Error())
+		return
+	}
+	for i := range v.rows {
+		if v.rows[i].ID == id {
+			v.rows[i].CanRetry = false
+			v.rows[i].State = "Relance demandée : nouvel essai au prochain passage du service"
+		}
+	}
+	v.list.Refresh()
+}

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Notium BG
+Comment=Suivi de la transcription des notes vocales de Notium
+Exec=notium-bg fenetre
+Icon=org.notium.NotiumBG
+Terminal=false
+Categories=Utility;
+StartupWMClass=org.notium.NotiumBG

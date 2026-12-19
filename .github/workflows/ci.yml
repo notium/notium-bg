@@ -26,8 +26,17 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      # Bibliothèques de développement de l'interface Fyne (OpenGL, X11,
+      # Wayland), utilisées par GLFW.
+      - name: Paquets système
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev \
+            libxi-dev libxxf86vm-dev libwayland-dev libxkbcommon-dev
+      # vendor/ est le code des dépendances tel quel : hors contrôle du format.
       - name: Format
-        run: test -z "$(gofmt -l $(git ls-files '*.go'))" || (gofmt -l $(git ls-files '*.go') && exit 1)
+        run: test -z "$(gofmt -l $(git ls-files '*.go' ':!vendor'))" || (gofmt -l $(git ls-files '*.go' ':!vendor') && exit 1)
       - run: go mod verify
       # vendor/ doit être la copie exacte des dépendances de go.sum.
       - name: Copie des dépendances

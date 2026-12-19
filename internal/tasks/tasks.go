@@ -13,9 +13,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -58,8 +60,11 @@ type Chunk struct {
 type Task struct {
 	// ID identifie la tâche dans le journal sans nommer l'enregistrement
 	// (CA-BG-9).
-	ID       string    `json:"id"`
-	Voice    string    `json:"voice"` // chemin relatif au dépôt
+	ID    string `json:"id"`
+	Voice string `json:"voice"` // chemin relatif au dépôt
+	// Note est la note qui cite l'enregistrement, pour l'interface de suivi
+	// seulement : elle ne va jamais au journal.
+	Note     string    `json:"note,omitempty"`
 	Status   Status    `json:"status"`
 	Reason   string    `json:"reason,omitempty"`
 	Created  time.Time `json:"created"`
@@ -232,4 +237,73 @@ func (t *Task) clone() Task {
 	c := *t
 	c.Chunks = append([]Chunk(nil), t.Chunks...)
 	return c
+}
+
+// Read lit l'état [path] sans le modifier, pour l'interface de suivi : une
+// tâche « en cours » le reste. Un état absent ou illisible est vide.
+func Read(path string) ([]Task, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var f file
+	if err := json.Unmarshal(data, &f); err != nil {
+		return nil, nil
+	}
+	s := &Store{tasks: map[string]*Task{}}
+	for _, t := range f.Tasks {
+		s.tasks[t.Voice] = t
+	}
+	return s.List(), nil
+}
+
+// retryDir est le dossier des demandes de relance, à côté de l'état.
+func retryDir(statePath string) string {
+	return filepath.Join(filepath.Dir(statePath), "relancer")
+}
+
+// RequestRetry demande au service de relancer la tâche [id] en échec. La
+// demande est un fichier vide : l'interface n'écrit jamais l'état elle-même,
+// le service reste seul à le faire.
+func RequestRetry(statePath, id string) error {
+	if len(id) != 8 || strings.Trim(id, "0123456789abcdef") != "" {
+		return fmt.Errorf("tâches : identifiant %q invalide", id)
+	}
+	dir := retryDir(statePath)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, id), nil, 0o600)
+}
+
+// ApplyRetries remet « à faire » les tâches en échec dont la relance a été
+// demandée, et efface les demandes.
+func (s *Store) ApplyRetries(now time.Time) error {
+	dir := retryDir(s.path)
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	ids := map[string]bool{}
+	for _, e := range entries {
+		ids[e.Name()] = true
+		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
+			return err
+		}
+	}
+	for _, t := range s.List() {
+		if ids[t.ID] && t.Status == Failed {
+			t.Status, t.Attempts, t.Reason = Todo, 0, ""
+			if err := s.Put(t, now); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

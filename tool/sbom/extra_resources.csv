@@ -2,3 +2,10 @@
 # tool/deps/deps.lock (par exemple un modèle de transcription distribué avec
 # Notium BG). Mises à jour à la main.
 name,version,license
+GLFW (bibliothèque C compilée par github.com/go-gl/glfw),3.4,Zlib
+Protocoles Wayland (embarqués par GLFW),github.com/go-gl/glfw v0.1.0-pre.2,MIT
+Noto Sans (police embarquée par Fyne),fyne.io/fyne/v2 v2.8.5,OFL-1.1
+Inter Symbols (police embarquée par Fyne),fyne.io/fyne/v2 v2.8.5,OFL-1.1
+DejaVu Sans Mono Powerline (police embarquée par Fyne),fyne.io/fyne/v2 v2.8.5,LicenseRef-DejaVu-Fonts
+EmojiOne Color (police embarquée par Fyne),fyne.io/fyne/v2 v2.8.5,MIT
+EmojiOne (dessins de la police EmojiOne Color),fyne.io/fyne/v2 v2.8.5,CC-BY-4.0

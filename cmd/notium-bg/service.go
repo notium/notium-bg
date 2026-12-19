@@ -17,6 +17,7 @@ import (
 
 	"github.com/notium/notium-bg/internal/audio"
 	"github.com/notium/notium-bg/internal/gitrepo"
+	"github.com/notium/notium-bg/internal/instance"
 	"github.com/notium/notium-bg/internal/journal"
 	"github.com/notium/notium-bg/internal/service"
 	"github.com/notium/notium-bg/internal/tasks"
@@ -90,7 +91,7 @@ func runService(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "notium-bg run :", err)
 		return 1
 	}
-	unlock, err := lock(filepath.Join(*state, "notium-bg.lock"))
+	unlock, err := instance.Lock(filepath.Join(*state, lockName))
 	if err != nil {
 		fmt.Fprintln(stderr, "notium-bg run :", err)
 		return 1
@@ -145,19 +146,6 @@ func describeGitError(err error) string {
 		return err.Error() + "\n" + ge.Output
 	}
 	return err.Error()
-}
-
-// lock empêche deux services de travailler sur le même dossier.
-func lock(path string) (func(), error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		f.Close()
-		return nil, errors.New("un autre notium-bg utilise déjà ce dossier")
-	}
-	return func() { f.Close() }, nil
 }
 
 func listTasks(args []string, stdout, stderr io.Writer) int {
