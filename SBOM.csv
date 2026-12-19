@@ -1,1 +1,3 @@
 name,version,license
+opus,2026-12-18+02ba31e,BSD-3-Clause
+whisper.cpp,1.9.6-dev+c331e9c,MIT

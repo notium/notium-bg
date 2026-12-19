@@ -27,13 +27,25 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Format
-        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+        run: test -z "$(gofmt -l $(git ls-files '*.go'))" || (gofmt -l $(git ls-files '*.go') && exit 1)
       - run: go mod verify
       # vendor/ doit être la copie exacte des dépendances de go.sum.
       - name: Copie des dépendances
         run: |
           go mod vendor
           git status --porcelain -- vendor go.mod go.sum | (! grep .)
-      - run: go vet ./...
-      - run: go test ./...
+      # libopus et whisper.cpp, compilés depuis les copies sous notium aux
+      # commits de tool/deps/deps.lock ; le résultat est gardé en cache.
+      - uses: actions/cache@v4
+        with:
+          path: third_party
+          key: deps-${{ runner.os }}-${{ hashFiles('tool/deps/deps.lock', 'tool/deps/build.sh') }}
+      - name: Bibliothèques C
+        run: |
+          if [ ! -f third_party/install/lib/libnotium_whisper.a ]; then NATIVE=0 tool/deps/build.sh; fi
+      - name: Analyse et tests
+        run: |
+          source tool/deps/env.sh
+          go vet ./...
+          go test ./...
       - run: go run ./tool/sbom -check

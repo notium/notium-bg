@@ -44,6 +44,20 @@ func TestSortedByNameWithExtras(t *testing.T) {
 	}
 }
 
+func TestNativeLibrariesComeFromDepsLock(t *testing.T) {
+	root := fixture(t, "", "", "BSD-3-Clause")
+	os.MkdirAll(filepath.Join(root, "tool", "deps"), 0o755)
+	lock := "# commentaire\nopus\thttps://github.com/notium/opus\t02ba31e\t1.0+02ba31e\tBSD-3-Clause\n"
+	os.WriteFile(filepath.Join(root, "tool", "deps", "deps.lock"), []byte(lock), 0o644)
+	got, err := build(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "name,version,license\nopus,1.0+02ba31e,BSD-3-Clause\n"; string(got) != want {
+		t.Errorf("got\n%s", got)
+	}
+}
+
 func TestUnreviewedLicenseStopsTheBuild(t *testing.T) {
 	root := fixture(t, "", "", "MIT")
 	_, err := build(root, []Entry{{Name: "example.com/inconnu", Version: "v1.0.0"}})

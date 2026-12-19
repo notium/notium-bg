@@ -13,8 +13,10 @@
 //     la main : une licence n'entre dans ce fichier qu'après revue
 //     (compatibilité avec la CeCILL v2.1). Un module absent arrête la
 //     commande.
-//   - Les ressources qui ne sont pas des modules Go (bibliothèques C, modèle
-//     de transcription) sont listées dans tool/sbom/extra_resources.csv.
+//   - Les bibliothèques C compilées depuis les copies de l'organisation sont
+//     lues dans tool/deps/deps.lock (nom, version, licence).
+//   - Les autres ressources qui ne sont pas des modules Go (modèle de
+//     transcription embarqué…) sont listées dans tool/sbom/extra_resources.csv.
 //   - Chaque licence citée doit avoir son texte dans licenses/<SPDX>.txt.
 package main
 
@@ -136,6 +138,11 @@ func build(root string, modules []Entry) ([]byte, error) {
 	for _, r := range extras {
 		entries = append(entries, Entry{r[0], r[1], r[2]})
 	}
+	native, err := readLock(filepath.Join(root, "tool", "deps", "deps.lock"))
+	if err != nil {
+		return nil, err
+	}
+	entries = append(entries, native...)
 	sort.Slice(entries, func(a, b int) bool {
 		return strings.ToLower(entries[a].Name) < strings.ToLower(entries[b].Name)
 	})
@@ -159,6 +166,30 @@ func build(root string, modules []Entry) ([]byte, error) {
 	}
 	w.Flush()
 	return buf.Bytes(), w.Error()
+}
+
+// readLock lit tool/deps/deps.lock : nom, dépôt, commit, version, licence,
+// séparés par des tabulations. Un fichier absent ne cite aucune bibliothèque.
+func readLock(path string) ([]Entry, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var entries []Entry
+	for i, line := range strings.Split(string(data), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		cols := strings.Split(line, "\t")
+		if len(cols) != 5 {
+			return nil, fmt.Errorf("%s:%d : 5 colonnes attendues", path, i+1)
+		}
+		entries = append(entries, Entry{cols[0], cols[3], cols[4]})
+	}
+	return entries, nil
 }
 
 // readCSV lit un fichier CSV avec en-tête ; les lignes commençant par # sont

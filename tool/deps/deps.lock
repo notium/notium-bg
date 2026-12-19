@@ -1,0 +1,6 @@
+# Bibliothèques C compilées depuis les copies sous l'organisation notium,
+# figées sur un commit. Changer un commit est une décision explicite : mettre
+# à jour tool/sbom/extra_resources.csv et licenses/ dans le même commit.
+# nom	dépôt	commit	version	licence
+opus	https://github.com/notium/opus	02ba31e11009478dfde4a0604f2e56a8cefd7548	2026-12-18+02ba31e	BSD-3-Clause
+whisper.cpp	https://github.com/notium/whisper.cpp	c331e9ca30b539cb5104150cabd654b6d6cd011c	1.9.6-dev+c331e9c	MIT
