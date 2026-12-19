@@ -58,11 +58,22 @@ func TestAssociateChecksAccessBeforeSaving(t *testing.T) {
 	}
 }
 
-func TestRepoPanelShowsTheServiceStatus(t *testing.T) {
+// Bug signalé le 20/12/2026 : ce test échouait tout jour autre que le
+// 19/12, et bloquait install.sh. Il datait la synchronisation de l'heure
+// réelle, mais la fenêtre la comparait à l'horloge figée des tests (le
+// 19/12 à 15:00 UTC) : « Synchronisé le 20/12 » au lieu de « Synchronisé
+// à ». L'horloge est maintenant figée deux jours plus tard, et la
+// synchronisation datée de cette même horloge.
+func TestBug20261220RepoPanelShowsTheServiceStatusAnyDay(t *testing.T) {
+	old := now
+	frozen := time.Now().Add(48 * time.Hour)
+	now = func() time.Time { return frozen }
+	t.Cleanup(func() { now = old })
+
 	v, paths := repoView(t)
 	repo := "git@github.com:moi/notes.git"
 	settings.Write(paths.Settings, settings.Settings{Repo: repo})
-	now := time.Now()
+	now := frozen
 
 	settings.WriteStatus(paths.Status, settings.Status{Repo: repo, Checked: now, Synced: now})
 	v.Refresh()
