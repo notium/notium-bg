@@ -3,6 +3,7 @@
 //
 //	notium-bg run -repo <adresse du dépôt des notes>   service de transcription
 //	notium-bg taches                                    état des transcriptions
+//	notium-bg fenetre                                   fenêtre de suivi
 //	notium-bg -version
 //
 // Les réglages de run peuvent aussi venir de variables d'environnement
@@ -35,12 +36,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return runService(args[1:], stdout, stderr)
 		case "taches":
 			return listTasks(args[1:], stdout, stderr)
+		case "fenetre":
+			return runWindow(args[1:], stdout, stderr)
 		}
 	}
 	flags := flag.NewFlagSet("notium-bg", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "usage : notium-bg run -repo <adresse> | notium-bg taches | notium-bg -version")
+		fmt.Fprintln(stderr, "usage : notium-bg run -repo <adresse> | notium-bg taches | notium-bg fenetre | notium-bg -version")
 		flags.PrintDefaults()
 	}
 	showVersion := flags.Bool("version", false, "affiche la version et s'arrête")
@@ -84,6 +87,9 @@ func xdgDir(variable, fallback string) string {
 	}
 	return filepath.Join(home, filepath.FromSlash(fallback), "notium-bg")
 }
+
+// lockName est le verrou du service dans le dossier d'état.
+const lockName = "notium-bg.lock"
 
 func defaultJournalDir() string {
 	return filepath.Join(stateDir(), "journal")

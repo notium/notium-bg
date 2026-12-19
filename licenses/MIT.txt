@@ -21,3 +21,44 @@ Droits d'auteur des dépendances sous cette licence
 =============================================================
 
 whisper.cpp, version 1.9.6-dev+c331e9c : Copyright (c) 2023-2026 The ggml authors
+github.com/BurntSushi/toml, version v1.6.0 : Copyright (c) 2013 TOML authors
+github.com/anthonynsimon/bild, version v0.14.0 : Copyright (c) 2021 Anthony Najjar Simon
+github.com/clipperhouse/uax29/v2, version v2.2.0 : Copyright (c) 2020 Matt Sherman
+github.com/go-gl/gl, version v0.0.0-20260331235117-4566fea9a276 : Copyright (c) 2014 Eric Woroshow
+github.com/go-text/typesetting (sous-paquet harfbuzz), version v0.3.5 : Copyright (c) 2021 B. KUGLER
+github.com/go-text/typesetting (sous-paquet harfbuzz), version v0.3.5 : Copyright © 2010,2011,2012,2013,2014,2015,2016,2017,2018,2019,2020  Google, Inc.
+github.com/go-text/typesetting (sous-paquet harfbuzz), version v0.3.5 : Copyright © 2018,2019,2020  Ebrahim Byagowi
+github.com/go-text/typesetting (sous-paquet harfbuzz), version v0.3.5 : Copyright © 2019,2020  Facebook, Inc.
+github.com/go-text/typesetting (sous-paquet harfbuzz), version v0.3.5 : Copyright © 2012  Mozilla Foundation
+github.com/go-text/typesetting (sous-paquet harfbuzz), version v0.3.5 : Copyright © 2011  Codethink Limited
+github.com/go-text/typesetting (sous-paquet harfbuzz), version v0.3.5 : Copyright © 2008,2010  Nokia Corporation and/or its subsidiary(-ies)
+github.com/go-text/typesetting (sous-paquet harfbuzz), version v0.3.5 : Copyright © 2009  Keith Stribley
+github.com/go-text/typesetting (sous-paquet harfbuzz), version v0.3.5 : Copyright © 2009  Martin Hosken and SIL International
+github.com/go-text/typesetting (sous-paquet harfbuzz), version v0.3.5 : Copyright © 2007  Chris Wilson
+github.com/go-text/typesetting (sous-paquet harfbuzz), version v0.3.5 : Copyright © 2006  Behdad Esfahbod
+github.com/go-text/typesetting (sous-paquet harfbuzz), version v0.3.5 : Copyright © 2005  David Turner
+github.com/go-text/typesetting (sous-paquet harfbuzz), version v0.3.5 : Copyright © 2004,2007,2008,2009,2010  Red Hat, Inc.
+github.com/go-text/typesetting (sous-paquet harfbuzz), version v0.3.5 : Copyright © 1998-2004  David Turner and Werner Lemberg
+github.com/jeandeaual/go-locale, version v0.0.0-20250612000132-0ef82f21eade : Copyright (c) 2020 Alexis Jeandeau
+github.com/jsummers/gobmp, version v0.0.0-20230614200233-a9de23ed2e25 : Copyright (c) 2012-2015 Jason Summers
+github.com/mattn/go-runewidth, version v0.0.24 : Copyright (c) 2016 Yasuhiro Matsumoto
+github.com/nicksnyder/go-i18n/v2, version v2.5.1 : Copyright (c) 2014 Nick Snyder https://github.com/nicksnyder
+github.com/yuin/goldmark, version v1.8.2 : Copyright (c) 2019 Yusuke Inuzuka
+Protocoles Wayland (embarqués par GLFW), version github.com/go-gl/glfw v0.1.0-pre.2 : Copyright © 2015 Samsung Electronics Co., Ltd
+Protocoles Wayland (embarqués par GLFW), version github.com/go-gl/glfw v0.1.0-pre.2 : Copyright © 2013-2016 Collabora, Ltd.
+Protocoles Wayland (embarqués par GLFW), version github.com/go-gl/glfw v0.1.0-pre.2 : Copyright © 2022 Kenny Levinsen
+Protocoles Wayland (embarqués par GLFW), version github.com/go-gl/glfw v0.1.0-pre.2 : Copyright © 2014      Jonas Ådahl
+Protocoles Wayland (embarqués par GLFW), version github.com/go-gl/glfw v0.1.0-pre.2 : Copyright © 2015      Red Hat Inc.
+Protocoles Wayland (embarqués par GLFW), version github.com/go-gl/glfw v0.1.0-pre.2 : Copyright © 2008-2011 Kristian Høgsberg
+Protocoles Wayland (embarqués par GLFW), version github.com/go-gl/glfw v0.1.0-pre.2 : Copyright © 2010-2011 Intel Corporation
+Protocoles Wayland (embarqués par GLFW), version github.com/go-gl/glfw v0.1.0-pre.2 : Copyright © 2012-2013 Collabora, Ltd.
+Protocoles Wayland (embarqués par GLFW), version github.com/go-gl/glfw v0.1.0-pre.2 : Copyright © 2018 Simon Ser
+Protocoles Wayland (embarqués par GLFW), version github.com/go-gl/glfw v0.1.0-pre.2 : Copyright © 2008-2013 Kristian Høgsberg
+Protocoles Wayland (embarqués par GLFW), version github.com/go-gl/glfw v0.1.0-pre.2 : Copyright © 2013      Rafael Antognolli
+Protocoles Wayland (embarqués par GLFW), version github.com/go-gl/glfw v0.1.0-pre.2 : Copyright © 2013      Jasper St. Pierre
+Protocoles Wayland (embarqués par GLFW), version github.com/go-gl/glfw v0.1.0-pre.2 : Copyright © 2010-2013 Intel Corporation
+Protocoles Wayland (embarqués par GLFW), version github.com/go-gl/glfw v0.1.0-pre.2 : Copyright © 2015-2017 Samsung Electronics Co., Ltd
+Protocoles Wayland (embarqués par GLFW), version github.com/go-gl/glfw v0.1.0-pre.2 : Copyright © 2015-2017 Red Hat Inc.
+Protocoles Wayland (embarqués par GLFW), version github.com/go-gl/glfw v0.1.0-pre.2 : Copyright © 2020 Aleix Pol Gonzalez &lt;aleixpol@kde.org&gt;
+Protocoles Wayland (embarqués par GLFW), version github.com/go-gl/glfw v0.1.0-pre.2 : Copyright © 2020 Carlos Garnacho &lt;carlosg@gnome.org&gt;
+EmojiOne Color (police embarquée par Fyne), version fyne.io/fyne/v2 v2.8.5 : Copyright (c) 2016 Adobe Systems Incorporated

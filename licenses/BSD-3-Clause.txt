@@ -14,3 +14,18 @@ Droits d'auteur des dépendances sous cette licence
 =============================================================
 
 opus, version 2026-12-18+02ba31e : Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic, Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding, Erik de Castro Lopo, Mozilla, Amazon
+fyne.io/fyne/v2, version v2.8.5 : Copyright (C) 2018 Fyne.io developers (see AUTHORS)
+github.com/fsnotify/fsnotify, version v1.9.0 : Copyright © 2012 The Go Authors. All rights reserved.
+github.com/fsnotify/fsnotify, version v1.9.0 : Copyright © fsnotify Authors. All rights reserved.
+github.com/fyne-io/image, version v0.1.1 : Copyright (c) 2022, Fyne.io
+github.com/fyne-io/image (sous-paquet ico, écriture), version v0.1.1 : Copyright (c) 2012 The Go Authors. All rights reserved.
+github.com/fyne-io/oksvg, version v0.2.1-0.20260918172519-a9af55fa95d9 : Copyright (c) 2018, Steven R Wiley
+github.com/go-gl/glfw/v3.4/glfw, version v0.1.0-pre.2 : Copyright (c) 2012 The glfw3-go Authors. All rights reserved.
+github.com/go-text/render, version v0.2.1 : Copyright 2021 The go-text authors
+github.com/go-text/typesetting, version v0.3.5 : Copyright 2021 The go-text authors
+github.com/srwiley/oksvg, version v0.0.0-20221011165216-be6e8873101c : Copyright (c) 2018, Steven R Wiley
+github.com/srwiley/rasterx, version v0.0.0-20220730225603-2ab79fcdd4ef : Copyright (c) 2018, Steven R Wiley
+golang.org/x/image, version v0.24.0 : Copyright 2009 The Go Authors.
+golang.org/x/net, version v0.35.0 : Copyright 2009 The Go Authors.
+golang.org/x/sys, version v0.30.0 : Copyright 2009 The Go Authors.
+golang.org/x/text, version v0.22.0 : Copyright 2009 The Go Authors.

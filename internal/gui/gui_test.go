@@ -1,0 +1,139 @@
+package gui
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"fyne.io/fyne/v2/test"
+
+	"github.com/notium/notium-bg/internal/instance"
+	"github.com/notium/notium-bg/internal/tasks"
+)
+
+var paris, _ = time.LoadLocation("Europe/Paris")
+
+func init() {
+	now = func() time.Time { return time.Date(2026, 12, 19, 15, 0, 0, 0, time.UTC) }
+}
+
+func sample() []tasks.Task {
+	day := time.Date(2026, 12, 19, 14, 5, 0, 0, time.UTC)
+	return []tasks.Task{
+		{ID: "00000001", Voice: ".notium_voice/2026/12/19/20261219_090000_000001.ogg", Note: "Perso/Courses.md",
+			Status: tasks.Done, Updated: day, Duration: 65 * time.Second, Language: "fr", Complete: true},
+		{ID: "00000002", Voice: ".notium_voice/2026/12/19/20261219_100000_000002.ogg", Note: "Réunion.md",
+			Status: tasks.Running, Duration: 60 * time.Second, Language: "en",
+			Chunks: []tasks.Chunk{{End: 30 * 16000}}},
+		{ID: "00000003", Voice: ".notium_voice/2026/12/18/20261218_080000_000003.ogg",
+			Status: tasks.Failed, Reason: "décodage : format non reconnu", Attempts: 3},
+		{ID: "00000004", Voice: ".notium_voice/2026/12/19/20261219_110000_000004.ogg", Note: "Idées.md",
+			Status: tasks.Waiting, Reason: "note modifiée il y a moins de 10 minutes", Complete: true, Duration: 3 * time.Hour},
+	}
+}
+
+func TestRowsOrderAndText(t *testing.T) {
+	rows := Rows(sample(), paris)
+	var titles []string
+	for _, r := range rows {
+		titles = append(titles, r.Title)
+	}
+	if got := strings.Join(titles, "|"); got != "Réunion|Idées|Note vocale|Courses" {
+		t.Fatalf("ordre %s", got)
+	}
+	running := rows[0]
+	if running.Progress != 0.5 || running.Detail != "Enregistrée le 19/12/2026 à 11:00 · 1 min 00 s · anglais" {
+		t.Errorf("en cours : %+v", running)
+	}
+	if rows[1].Progress != -1 || rows[1].State != "Transcrite, en attente : note modifiée il y a moins de 10 minutes" || !strings.Contains(rows[1].Detail, "3 h 00 min") {
+		t.Errorf("en attente : %+v", rows[1])
+	}
+	if !rows[2].CanRetry || rows[2].State != "En échec : décodage : format non reconnu" {
+		t.Errorf("en échec : %+v", rows[2])
+	}
+	if rows[3].State != "Terminée à 15:05" {
+		t.Errorf("terminée : %+v", rows[3])
+	}
+}
+
+func TestSummary(t *testing.T) {
+	if got := Summary(sample()); got != "1 en cours · 1 en attente · 1 en échec · 1 terminée" {
+		t.Errorf("%q", got)
+	}
+	if got := Summary(nil); !strings.HasPrefix(got, "Aucune") {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestRecordedAtAndDuration(t *testing.T) {
+	if _, ok := RecordedAt("autre.ogg"); ok {
+		t.Error("nom sans date accepté")
+	}
+	if got, ok := RecordedAt(".notium_voice/2026/12/19/20261219_235959_000001.ogg"); !ok || got.In(paris).Day() != 20 {
+		t.Errorf("heure %v", got)
+	}
+	for d, want := range map[time.Duration]string{5 * time.Second: "5 s", 61 * time.Second: "1 min 01 s", 2*time.Hour + 3*time.Minute: "2 h 03 min"} {
+		if got := Duration(d); got != want {
+			t.Errorf("%v : %q", d, got)
+		}
+	}
+}
+
+// La fenêtre montre l'état du service et les tâches, et la relance d'une
+// tâche en échec dépose une demande pour le service.
+func TestViewShowsTasksAndRequestsRetry(t *testing.T) {
+	test.NewTempApp(t)
+	dir := t.TempDir()
+	paths := Paths{State: filepath.Join(dir, "taches.json"), Lock: filepath.Join(dir, "notium-bg.lock"), Journal: dir}
+	store, err := tasks.Open(paths.State)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, task := range sample() {
+		if err := store.Put(task, task.Updated); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	v := New(test.NewTempApp(t), paths)
+	w := test.NewTempWindow(t, v.Content())
+	w.Resize(w.Content().MinSize().AddWidthHeight(400, 400))
+	v.Refresh()
+	if v.service.Text != "Service arrêté : systemctl --user start notium-bg" || len(v.Rows()) != 4 || !v.empty.Hidden {
+		t.Fatalf("service %q, %d lignes", v.service.Text, len(v.Rows()))
+	}
+
+	unlock, err := instance.Lock(paths.Lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	v.Refresh()
+	if v.service.Text != "Service actif" {
+		t.Errorf("service %q", v.service.Text)
+	}
+
+	v.Retry("00000003")
+	if _, err := os.Stat(filepath.Join(dir, "relancer", "00000003")); err != nil {
+		t.Errorf("demande de relance absente : %v", err)
+	}
+	if err := store.ApplyRetries(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if task, _ := store.Get(".notium_voice/2026/12/18/20261218_080000_000003.ogg"); task.Status != tasks.Todo {
+		t.Errorf("tâche après relance : %+v", task)
+	}
+}
+
+func TestViewWithoutTasks(t *testing.T) {
+	test.NewTempApp(t)
+	dir := t.TempDir()
+	v := New(test.NewTempApp(t), Paths{State: filepath.Join(dir, "taches.json"), Lock: filepath.Join(dir, "l"), Journal: dir})
+	test.NewTempWindow(t, v.Content())
+	v.Refresh()
+	if v.empty.Hidden || !strings.HasPrefix(v.summary.Text, "Aucune") {
+		t.Errorf("vue vide : %q", v.summary.Text)
+	}
+}

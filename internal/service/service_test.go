@@ -394,6 +394,15 @@ func TestUnreadableRecordingFailsAfterThreeAttempts(t *testing.T) {
 		t.Errorf("tâche %+v", task)
 	}
 	e.log.checkPrivate(t)
+
+	// Relance demandée depuis l'interface : un nouvel essai.
+	if err := tasks.RequestRetry(e.state, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	store = e.run(nil)
+	if task, _ := store.Get(voice); task.Attempts != 1 {
+		t.Errorf("après relance : %+v", task)
+	}
 }
 
 func TestQuoteOpensAParagraphAfterALongSilence(t *testing.T) {

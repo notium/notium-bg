@@ -1,4 +1,34 @@
 # Licence SPDX de chaque module Go embarqué, après revue de compatibilité
 # avec la CeCILL v2.1 (MIT, BSD, Apache-2.0 privilégiées ; toute autre
 # licence est revue par Bertrand avant l'ajout).
+#
+# Modules sous double licence : la licence retenue est indiquée.
+# github.com/go-text/render, github.com/go-text/typesetting : Unlicense OR
+# BSD-3-Clause, BSD-3-Clause retenue.
 module,license
+fyne.io/fyne/v2,BSD-3-Clause
+fyne.io/systray,Apache-2.0
+github.com/BurntSushi/toml,MIT
+github.com/anthonynsimon/bild,MIT
+github.com/clipperhouse/uax29/v2,MIT
+github.com/fsnotify/fsnotify,BSD-3-Clause
+github.com/fyne-io/image,BSD-3-Clause
+github.com/fyne-io/oksvg,BSD-3-Clause
+github.com/go-gl/gl,MIT
+github.com/go-gl/glfw/v3.4/glfw,BSD-3-Clause
+github.com/go-text/render,BSD-3-Clause
+github.com/go-text/typesetting,BSD-3-Clause
+github.com/godbus/dbus/v5,BSD-2-Clause
+github.com/jeandeaual/go-locale,MIT
+github.com/jsummers/gobmp,MIT
+github.com/mattn/go-runewidth,MIT
+github.com/nfnt/resize,ISC
+github.com/nicksnyder/go-i18n/v2,MIT
+github.com/rymdport/portal,Apache-2.0
+github.com/srwiley/oksvg,BSD-3-Clause
+github.com/srwiley/rasterx,BSD-3-Clause
+github.com/yuin/goldmark,MIT
+golang.org/x/image,BSD-3-Clause
+golang.org/x/net,BSD-3-Clause
+golang.org/x/sys,BSD-3-Clause
+golang.org/x/text,BSD-3-Clause

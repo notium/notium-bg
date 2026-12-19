@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -15,24 +14,6 @@ func TestRunNeedsTheRepository(t *testing.T) {
 	var out bytes.Buffer
 	if code := run([]string{"run"}, &out, &out); code != 2 || !strings.Contains(out.String(), "-repo") {
 		t.Errorf("code %d : %s", code, out.String())
-	}
-}
-
-func TestOnlyOneServicePerFolder(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "notium-bg.lock")
-	unlock, err := lock(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := lock(path); err == nil {
-		t.Error("deuxième verrou accordé")
-	}
-	unlock()
-	again, err := lock(path)
-	if err != nil {
-		t.Errorf("verrou non rendu : %v", err)
-	} else {
-		again()
 	}
 }
 

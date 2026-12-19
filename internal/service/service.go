@@ -126,6 +126,9 @@ func (s *Service) Run(ctx context.Context, interval time.Duration) error {
 // manque, insertion dans les notes calmes.
 func (s *Service) RunOnce(ctx context.Context) error {
 	defer s.closeEngine()
+	if err := s.cfg.Store.ApplyRetries(s.cfg.Now()); err != nil {
+		return fmt.Errorf("demandes de relance : %w", err)
+	}
 	if err := s.cfg.Repo.Sync(ctx); err != nil {
 		return fmt.Errorf("synchronisation : %w", err)
 	}

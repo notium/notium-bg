@@ -2,7 +2,7 @@
 
 Notium BG est le compagnon de bureau de [Notium](https://github.com/notium/notium). Il tourne en tâche de fond sur un poste Linux, se synchronise avec le même dépôt de notes que Notium, et transcrit en texte les notes vocales qui y sont enregistrées, en français ou en anglais. Tout est local : aucun service web.
 
-> État : service de fond en ligne de commande. L'interface graphique (Fyne) arrive à l'étape suivante.
+> État : service de fond et fenêtre de suivi.
 
 ## Fonctionnement
 
@@ -19,6 +19,7 @@ Notium BG est le compagnon de bureau de [Notium](https://github.com/notium/notiu
 - Go **1.27** (la version exacte est fixée dans `go.mod`)
 - Linux (Ubuntu 26.04 LTS) ; `git`, `cmake`, `gcc`, `g++`
 - Pour la carte graphique : `libvulkan-dev`, `glslc` et `spirv-headers` (pilote Mesa d'Ubuntu, pas de ROCm)
+- Pour la fenêtre de suivi (Fyne) : `libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libxxf86vm-dev libwayland-dev libxkbcommon-dev`
 
 Les bibliothèques C (libopus, whisper.cpp) sont compilées depuis les copies sous l'organisation `notium`, aux commits de `tool/deps/deps.lock` :
 
@@ -32,7 +33,7 @@ source tool/deps/env.sh         # à refaire dans chaque terminal
 ```sh
 go test ./...                 # tous les tests, à lancer avant chaque construction
 go vet ./...                  # analyse statique
-gofmt -l $(git ls-files '*.go')   # format : aucune sortie attendue
+gofmt -l $(git ls-files '*.go' ':!vendor')   # format : aucune sortie attendue
 go run ./tool/sbom -check     # SBOM à jour
 go build -ldflags "-X main.version=0.1.0" ./cmd/notium-bg
 ./notium-bg -version
@@ -50,6 +51,16 @@ cp packaging/systemd/notium-bg.service ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now notium-bg
 ```
+
+Pour la fenêtre de suivi dans le menu des applications :
+
+```sh
+mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor/256x256/apps
+cp packaging/org.notium.NotiumBG.desktop ~/.local/share/applications/
+cp cmd/notium-bg/icone.png ~/.local/share/icons/hicolor/256x256/apps/org.notium.NotiumBG.png
+```
+
+La fenêtre (`notium-bg fenetre`) montre les transcriptions en cours, en attente, en échec et terminées, et pourquoi une tâche attend. Une tâche en échec peut y être relancée. La fermer n'arrête pas le service.
 
 `notium-bg run -repo <adresse> -once` fait un seul passage au premier plan, pratique pour un premier essai. `notium-bg taches` affiche l'état des transcriptions (à faire, en cours, en attente d'une note calme, terminée, en échec, abandonnée).
 
@@ -85,7 +96,9 @@ Le journal est écrit dans `$XDG_STATE_HOME/notium-bg/journal` (par défaut `~/.
 | `internal/voicenotes/` | Lignes `{{Voice}}`, insertion de la citation, fichier `.transcript.json` |
 | `internal/chunk/`, `internal/tasks/` | Découpage en tronçons, état local des tâches et reprise |
 | `internal/service/` | Boucle du service : note calme, commit unique, envoi refusé |
-| `packaging/systemd/` | Service utilisateur systemd et exemple de réglages |
+| `internal/gui/` | Fenêtre de suivi (Fyne) |
+| `internal/instance/` | Verrou : un seul service par dossier |
+| `packaging/` | Service utilisateur systemd, exemple de réglages, entrée du menu des applications |
 | `internal/wer/`, `internal/bench/` | Mesure de la fidélité |
 | `cmd/notium-bench/` | Banc d'essai |
 | `tool/deps/` | Compilation des bibliothèques C depuis les copies sous `notium` |
