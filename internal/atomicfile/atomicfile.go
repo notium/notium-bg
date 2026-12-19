@@ -1,0 +1,39 @@
+// Package atomicfile écrit un fichier d'un seul coup : un fichier temporaire
+// dans le même dossier, synchronisé sur le disque, puis renommé. Un arrêt
+// brutal laisse l'ancien contenu ou le nouveau, jamais un mélange.
+package atomicfile
+
+import (
+	"os"
+	"path/filepath"
+)
+
+// Write remplace [path] par [data].
+func Write(path string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	defer os.Remove(tmp) // Sans effet après le renommage.
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Chmod(perm); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}

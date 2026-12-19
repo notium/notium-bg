@@ -1,8 +1,12 @@
 // Commande notium-bg : compagnon de bureau de Notium, qui transcrit en tâche
 // de fond les notes vocales enregistrées par Notium.
 //
-// Socle : la commande démarre, ouvre son journal et s'arrête. La
-// transcription arrive aux étapes suivantes de la conception.
+//	notium-bg run -repo <adresse du dépôt des notes>   service de transcription
+//	notium-bg taches                                    état des transcriptions
+//	notium-bg -version
+//
+// Les réglages de run peuvent aussi venir de variables d'environnement
+// (NOTIUM_BG_REPO, NOTIUM_BG_MODEL…), ce qu'utilise le service systemd.
 package main
 
 import (
@@ -25,8 +29,20 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 {
+		switch args[0] {
+		case "run":
+			return runService(args[1:], stdout, stderr)
+		case "taches":
+			return listTasks(args[1:], stdout, stderr)
+		}
+	}
 	flags := flag.NewFlagSet("notium-bg", flag.ContinueOnError)
 	flags.SetOutput(stderr)
+	flags.Usage = func() {
+		fmt.Fprintln(stderr, "usage : notium-bg run -repo <adresse> | notium-bg taches | notium-bg -version")
+		flags.PrintDefaults()
+	}
 	showVersion := flags.Bool("version", false, "affiche la version et s'arrête")
 	journalDir := flags.String("journal", defaultJournalDir(), "dossier du journal")
 	if err := flags.Parse(args); err != nil {
@@ -45,15 +61,30 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// defaultJournalDir suit la spécification XDG : $XDG_STATE_HOME/notium-bg/journal,
-// sinon ~/.local/state/notium-bg/journal.
-func defaultJournalDir() string {
-	if state := os.Getenv("XDG_STATE_HOME"); filepath.IsAbs(state) {
-		return filepath.Join(state, "notium-bg", "journal")
+// stateDir suit la spécification XDG : $XDG_STATE_HOME/notium-bg, sinon
+// ~/.local/state/notium-bg. Il contient le journal, l'état des tâches et le
+// clone du dépôt des notes.
+func stateDir() string {
+	return xdgDir("XDG_STATE_HOME", ".local/state")
+}
+
+// dataDir contient les modèles : $XDG_DATA_HOME/notium-bg, sinon
+// ~/.local/share/notium-bg.
+func dataDir() string {
+	return xdgDir("XDG_DATA_HOME", ".local/share")
+}
+
+func xdgDir(variable, fallback string) string {
+	if dir := os.Getenv(variable); filepath.IsAbs(dir) {
+		return filepath.Join(dir, "notium-bg")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return filepath.Join(os.TempDir(), "notium-bg", "journal")
+		return filepath.Join(os.TempDir(), "notium-bg")
 	}
-	return filepath.Join(home, ".local", "state", "notium-bg", "journal")
+	return filepath.Join(home, filepath.FromSlash(fallback), "notium-bg")
+}
+
+func defaultJournalDir() string {
+	return filepath.Join(stateDir(), "journal")
 }
