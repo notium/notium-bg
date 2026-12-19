@@ -88,8 +88,19 @@ func xdgDir(variable, fallback string) string {
 	return filepath.Join(home, filepath.FromSlash(fallback), "notium-bg")
 }
 
-// lockName est le verrou du service dans le dossier d'état.
-const lockName = "notium-bg.lock"
+// Fichiers du dossier d'état partagés avec la fenêtre : verrou du service et
+// état de sa synchronisation.
+const (
+	lockName   = "notium-bg.lock"
+	statusName = "service.json"
+)
+
+// settingsPath est le fichier des réglages écrits par la fenêtre :
+// $XDG_CONFIG_HOME/notium-bg/reglages.json, sinon
+// ~/.config/notium-bg/reglages.json.
+func settingsPath() string {
+	return filepath.Join(xdgDir("XDG_CONFIG_HOME", ".config"), "reglages.json")
+}
 
 func defaultJournalDir() string {
 	return filepath.Join(stateDir(), "journal")

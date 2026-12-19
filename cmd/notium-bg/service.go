@@ -19,6 +19,7 @@ import (
 	"github.com/notium/notium-bg/internal/gitrepo"
 	"github.com/notium/notium-bg/internal/instance"
 	"github.com/notium/notium-bg/internal/journal"
+	"github.com/notium/notium-bg/internal/runner"
 	"github.com/notium/notium-bg/internal/service"
 	"github.com/notium/notium-bg/internal/tasks"
 	"github.com/notium/notium-bg/internal/transcribe"
@@ -57,7 +58,8 @@ func envInt(name string, fallback int) int {
 func runService(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("notium-bg run", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	repoURL := fs.String("repo", env("NOTIUM_BG_REPO", ""), "adresse du dépôt des notes, la même que dans Notium (NOTIUM_BG_REPO)")
+	repoURL := fs.String("repo", env("NOTIUM_BG_REPO", ""), "adresse du dépôt des notes, à la place de celle réglée dans la fenêtre (NOTIUM_BG_REPO)")
+	config := fs.String("config", env("NOTIUM_BG_CONFIG", settingsPath()), "réglages écrits par la fenêtre : dépôt associé (NOTIUM_BG_CONFIG)")
 	state := fs.String("state", env("NOTIUM_BG_STATE", stateDir()), "dossier privé : clone, état des tâches, journal (NOTIUM_BG_STATE)")
 	models := filepath.Join(dataDir(), "models")
 	model := fs.String("model", env("NOTIUM_BG_MODEL", filepath.Join(models, "ggml-large-v3.bin")), "modèle Whisper, format ggml (NOTIUM_BG_MODEL)")
@@ -68,10 +70,6 @@ func runService(args []string, stdout, stderr io.Writer) int {
 	calm := fs.Duration("calm", envDuration("NOTIUM_BG_CALM", service.DefaultCalm), "délai sans modification avant d'écrire dans une note (NOTIUM_BG_CALM)")
 	once := fs.Bool("once", false, "un seul passage, puis s'arrête")
 	if err := fs.Parse(args); err != nil {
-		return 2
-	}
-	if *repoURL == "" {
-		fmt.Fprintln(stderr, "notium-bg run : indiquez l'adresse du dépôt des notes avec -repo ou NOTIUM_BG_REPO")
 		return 2
 	}
 	if *calm < time.Minute {
@@ -107,32 +105,38 @@ func runService(args []string, stdout, stderr io.Writer) int {
 	defer stop()
 
 	j.Info("démarrage", "version "+version)
-	repo, err := gitrepo.Open(ctx, *repoURL, filepath.Join(*state, "depot"))
-	if err != nil {
-		j.Error("clonage", err)
-		fmt.Fprintln(stderr, "notium-bg run : clonage du dépôt des notes :", describeGitError(err))
-		return 1
-	}
 	store, err := tasks.Open(filepath.Join(*state, "taches.json"))
 	if err != nil {
 		j.Error("état", err)
 		fmt.Fprintln(stderr, "notium-bg run : état des tâches :", err)
 		return 1
 	}
-	svc := service.New(service.Config{
-		Repo: repo, Store: store, Log: j, Load: audio.Load, Calm: *calm,
-		OpenEngine: func() (transcribe.Engine, error) {
-			return whisper.Open(*model, whisper.Config{Threads: *threads, GPU: *gpu, VADModel: *vad})
+	r := runner.New(runner.Config{
+		Settings: *config,
+		Override: *repoURL,
+		Clone:    filepath.Join(*state, "depot"),
+		Status:   filepath.Join(*state, statusName),
+		Store:    store,
+		Log:      j,
+		Service: service.Config{
+			Log: j, Load: audio.Load, Calm: *calm,
+			OpenEngine: func() (transcribe.Engine, error) {
+				return whisper.Open(*model, whisper.Config{Threads: *threads, GPU: *gpu, VADModel: *vad})
+			},
 		},
 	})
 	if *once {
-		if err := svc.RunOnce(ctx); err != nil && ctx.Err() == nil {
+		if err := r.Pass(ctx); err != nil && ctx.Err() == nil {
+			if errors.Is(err, runner.ErrNoRepo) {
+				fmt.Fprintln(stderr, "notium-bg run : associez un dépôt depuis la fenêtre (notium-bg fenetre), ou indiquez-le avec -repo")
+				return 2
+			}
 			j.Error("passage", err)
 			fmt.Fprintln(stderr, "notium-bg run :", describeGitError(err))
 			return 1
 		}
 	} else {
-		svc.Run(ctx, *interval)
+		r.Run(ctx, *interval)
 	}
 	j.Info("arrêt", "")
 	return 0

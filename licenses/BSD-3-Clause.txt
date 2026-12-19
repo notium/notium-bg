@@ -29,3 +29,4 @@ golang.org/x/image, version v0.24.0 : Copyright 2009 The Go Authors.
 golang.org/x/net, version v0.35.0 : Copyright 2009 The Go Authors.
 golang.org/x/sys, version v0.30.0 : Copyright 2009 The Go Authors.
 golang.org/x/text, version v0.22.0 : Copyright 2009 The Go Authors.
+github.com/FyshOS/fancyfs, version v0.0.1 : Copyright (C) 2025 FyshOS developers (see AUTHORS)

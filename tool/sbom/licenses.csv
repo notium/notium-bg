@@ -32,3 +32,4 @@ golang.org/x/image,BSD-3-Clause
 golang.org/x/net,BSD-3-Clause
 golang.org/x/sys,BSD-3-Clause
 golang.org/x/text,BSD-3-Clause
+github.com/FyshOS/fancyfs,BSD-3-Clause

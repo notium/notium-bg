@@ -3,16 +3,21 @@ package main
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/notium/notium-bg/internal/gitrepo/gittest"
 )
 
-func TestRunNeedsTheRepository(t *testing.T) {
+func TestRunOnceWithoutRepositoryPointsToTheWindow(t *testing.T) {
 	t.Setenv("NOTIUM_BG_REPO", "")
+	dir := t.TempDir()
+	model := filepath.Join(dir, "modele.bin")
+	os.WriteFile(model, nil, 0o600)
 	var out bytes.Buffer
-	if code := run([]string{"run"}, &out, &out); code != 2 || !strings.Contains(out.String(), "-repo") {
+	args := []string{"run", "-once", "-state", dir, "-config", filepath.Join(dir, "reglages.json"), "-model", model, "-vad-model", ""}
+	if code := run(args, &out, &out); code != 2 || !strings.Contains(out.String(), "notium-bg fenetre") {
 		t.Errorf("code %d : %s", code, out.String())
 	}
 }
@@ -36,7 +41,7 @@ func TestRunOnceEndToEnd(t *testing.T) {
 	})
 	state := t.TempDir()
 	var out bytes.Buffer
-	args := []string{"run", "-once", "-repo", remote, "-state", state, "-model", model, "-vad-model", "", "-gpu=false", "-threads", "2"}
+	args := []string{"run", "-once", "-repo", remote, "-state", state, "-config", filepath.Join(state, "reglages.json"), "-model", model, "-vad-model", "", "-gpu=false", "-threads", "2"}
 	if code := run(args, &out, &out); code != 0 {
 		t.Fatalf("code %d : %s", code, out.String())
 	}

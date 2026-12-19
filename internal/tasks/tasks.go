@@ -307,3 +307,12 @@ func (s *Store) ApplyRetries(now time.Time) error {
 	}
 	return nil
 }
+
+// Reset oublie toutes les tâches : le dépôt des notes a changé ou a été
+// dissocié.
+func (s *Store) Reset() error {
+	s.mu.Lock()
+	s.tasks = map[string]*Task{}
+	s.mu.Unlock()
+	return s.save()
+}

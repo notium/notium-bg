@@ -48,7 +48,7 @@ func Open(ctx context.Context, url, dir string) (*Repo, error) {
 		}
 		tmp := dir + ".clone"
 		_ = os.RemoveAll(tmp) // Reste d'un clonage interrompu.
-		if _, err := run(ctx, "", "clone", "--quiet", "--origin", "origin", url, tmp); err != nil {
+		if _, err := run(ctx, "", "clone", "--quiet", "--origin", "origin", "--", url, tmp); err != nil {
 			return nil, err
 		}
 		if err := os.Rename(tmp, dir); err != nil {
@@ -190,4 +190,52 @@ func run(ctx context.Context, dir string, args ...string) (string, error) {
 		return text, &Error{Command: sub, Code: code, Output: text}
 	}
 	return text, nil
+}
+
+// Check vérifie que le dépôt [url] est joignable sans invite : adresse,
+// clé SSH, droits de lecture. Les droits d'écriture ne se vérifient qu'au
+// premier envoi.
+func Check(ctx context.Context, url string) error {
+	if strings.HasPrefix(strings.TrimSpace(url), "-") {
+		return errors.New("git : adresse invalide")
+	}
+	_, err := run(ctx, "", "ls-remote", "--quiet", "--heads", "--", url)
+	return err
+}
+
+// CloneURL rend l'adresse du service distant du clone [dir], ou "" s'il n'y
+// a pas de clone.
+func CloneURL(ctx context.Context, dir string) (string, error) {
+	if _, err := os.Stat(filepath.Join(dir, ".git")); errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	return run(ctx, dir, "remote", "get-url", "origin")
+}
+
+// Explain rend [err] avec, pour une erreur de git, la ligne de sa sortie qui
+// dit pourquoi (clé SSH refusée, dépôt introuvable…). Elle est destinée à
+// l'utilisateur, jamais au journal : la sortie de git peut nommer des notes.
+func Explain(err error) string {
+	var ge *Error
+	if !errors.As(err, &ge) {
+		return err.Error()
+	}
+	reason := ""
+	for _, line := range strings.Split(ge.Output, "\n") {
+		line = strings.TrimSpace(line)
+		lower := strings.ToLower(line)
+		switch {
+		case line == "":
+		case strings.HasPrefix(lower, "fatal:"), strings.HasPrefix(lower, "error:"),
+			strings.Contains(lower, "denied"), strings.Contains(lower, "not found"),
+			strings.Contains(lower, "could not resolve"):
+			if reason == "" || strings.Contains(lower, "denied") || strings.Contains(lower, "not found") {
+				reason = line
+			}
+		}
+	}
+	if reason == "" {
+		return err.Error()
+	}
+	return err.Error() + " : " + reason
 }

@@ -1,0 +1,138 @@
+// Package runner fait tourner le service sur le dépôt des notes associé :
+// il lit les réglages à chaque passage, clone le dépôt s'il le faut, repart
+// de zéro si le dépôt a changé, nettoie s'il a été dissocié, et écrit l'état
+// du service pour la fenêtre de suivi.
+package runner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/notium/notium-bg/internal/gitrepo"
+	"github.com/notium/notium-bg/internal/service"
+	"github.com/notium/notium-bg/internal/settings"
+	"github.com/notium/notium-bg/internal/tasks"
+)
+
+// Config règle le passage.
+type Config struct {
+	// Settings est le fichier des réglages écrit par la fenêtre.
+	Settings string
+	// Override, s'il n'est pas vide, remplace le dépôt des réglages (option
+	// -repo ou NOTIUM_BG_REPO).
+	Override string
+	// Clone est le dossier du clone de Notium BG.
+	Clone string
+	// Status est le fichier d'état lu par la fenêtre.
+	Status string
+	Store  *tasks.Store
+	Log    service.Logger
+	// Service prépare le service pour un clone ; [service.Config.Repo] et
+	// [service.Config.Store] y sont fixés par le runner.
+	Service service.Config
+	Now     func() time.Time
+}
+
+// ErrNoRepo signale qu'aucun dépôt n'est associé.
+var ErrNoRepo = errors.New("aucun dépôt des notes associé")
+
+// Runner enchaîne les passages.
+type Runner struct {
+	cfg  Config
+	last settings.Status
+}
+
+// New prépare le runner.
+func New(cfg Config) *Runner {
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	r := &Runner{cfg: cfg}
+	r.last, _ = settings.ReadStatus(cfg.Status)
+	return r
+}
+
+// Run répète [Runner.Pass] toutes les [interval] jusqu'à l'annulation de
+// [ctx].
+func (r *Runner) Run(ctx context.Context, interval time.Duration) {
+	for {
+		if err := r.Pass(ctx); err != nil && ctx.Err() == nil && !errors.Is(err, ErrNoRepo) {
+			r.cfg.Log.Error("passage", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(interval):
+		}
+	}
+}
+
+// Pass fait un passage sur le dépôt associé.
+func (r *Runner) Pass(ctx context.Context) error {
+	url := r.cfg.Override
+	if url == "" {
+		s, err := settings.Read(r.cfg.Settings)
+		if err != nil {
+			return r.report("", fmt.Errorf("réglages illisibles : %w", err))
+		}
+		url = s.Repo
+	}
+
+	current, err := gitrepo.CloneURL(ctx, r.cfg.Clone)
+	if err != nil {
+		return r.report(url, err)
+	}
+	if current != "" && current != url {
+		// Dépôt changé ou dissocié : le clone et les tâches appartenaient à
+		// l'ancien dépôt. Ce qui a été envoyé y reste.
+		if err := os.RemoveAll(r.cfg.Clone); err != nil {
+			return r.report(url, err)
+		}
+		if err := r.cfg.Store.Reset(); err != nil {
+			return r.report(url, err)
+		}
+		event := "changement de dépôt"
+		if url == "" {
+			event = "dissociation"
+		}
+		r.cfg.Log.Info(event, "clone et tâches de l'ancien dépôt supprimés")
+	}
+	if url == "" {
+		r.report("", nil)
+		return ErrNoRepo
+	}
+
+	repo, err := gitrepo.Open(ctx, url, r.cfg.Clone)
+	if err != nil {
+		return r.report(url, fmt.Errorf("clonage : %w", err))
+	}
+	cfg := r.cfg.Service
+	cfg.Repo, cfg.Store = repo, r.cfg.Store
+	err = service.New(cfg).RunOnce(ctx)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return r.report(url, err)
+}
+
+// report écrit l'état du service et rend [err].
+func (r *Runner) report(url string, err error) error {
+	now := r.cfg.Now()
+	s := settings.Status{Repo: url, Checked: now}
+	if url == r.last.Repo {
+		s.Synced = r.last.Synced
+	}
+	if err != nil {
+		s.Error = gitrepo.Explain(err)
+	} else if url != "" {
+		s.Synced = now
+	}
+	r.last = s
+	if werr := settings.WriteStatus(r.cfg.Status, s); werr != nil {
+		return errors.Join(err, werr)
+	}
+	return err
+}

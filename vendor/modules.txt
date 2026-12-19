@@ -5,6 +5,7 @@ fyne.io/fyne/v2/app
 fyne.io/fyne/v2/canvas
 fyne.io/fyne/v2/container
 fyne.io/fyne/v2/data/binding
+fyne.io/fyne/v2/dialog
 fyne.io/fyne/v2/driver
 fyne.io/fyne/v2/driver/desktop
 fyne.io/fyne/v2/driver/embedded
@@ -61,6 +62,9 @@ fyne.io/systray/internal/generated/notifier
 ## explicit; go 1.18
 github.com/BurntSushi/toml
 github.com/BurntSushi/toml/internal
+# github.com/FyshOS/fancyfs v0.0.1
+## explicit; go 1.19
+github.com/FyshOS/fancyfs
 # github.com/anthonynsimon/bild v0.14.0
 ## explicit; go 1.21
 github.com/anthonynsimon/bild/blur
@@ -144,8 +148,6 @@ github.com/jeandeaual/go-locale
 # github.com/jsummers/gobmp v0.0.0-20230614200233-a9de23ed2e25
 ## explicit
 github.com/jsummers/gobmp
-# github.com/kr/text v0.2.0
-## explicit
 # github.com/mattn/go-runewidth v0.0.24
 ## explicit; go 1.20
 github.com/mattn/go-runewidth
@@ -163,8 +165,11 @@ github.com/nicksnyder/go-i18n/v2/internal/plural
 github.com/pmezard/go-difflib/difflib
 # github.com/rymdport/portal v0.4.2
 ## explicit; go 1.19
+github.com/rymdport/portal
+github.com/rymdport/portal/filechooser
 github.com/rymdport/portal/internal/apis
 github.com/rymdport/portal/internal/convert
+github.com/rymdport/portal/internal/request
 github.com/rymdport/portal/notification
 github.com/rymdport/portal/openuri
 github.com/rymdport/portal/settings

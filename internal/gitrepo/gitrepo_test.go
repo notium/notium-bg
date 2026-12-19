@@ -96,3 +96,33 @@ func TestErrorsDoNotCarryPaths(t *testing.T) {
 		t.Errorf("le message d'erreur contient un chemin : %v", err)
 	}
 }
+
+func TestCheckAndCloneURL(t *testing.T) {
+	remote, _ := gittest.NewRemote(t, map[string]string{"Note.md": "x\n"})
+	ctx := context.Background()
+	if err := Check(ctx, remote); err != nil {
+		t.Errorf("dépôt joignable refusé : %v", err)
+	}
+	missing := filepath.Join(t.TempDir(), "absent.git")
+	err := Check(ctx, missing)
+	if err == nil {
+		t.Fatal("dépôt absent accepté")
+	}
+	if got := Explain(err); !strings.Contains(got, "git ls-remote") || !strings.Contains(got, "fatal:") {
+		t.Errorf("explication %q", got)
+	}
+	if err := Check(ctx, "--upload-pack=touch /tmp/x"); err == nil {
+		t.Error("option passée pour une adresse")
+	}
+
+	dir := filepath.Join(t.TempDir(), "depot")
+	if u, err := CloneURL(ctx, dir); err != nil || u != "" {
+		t.Errorf("sans clone : %q, %v", u, err)
+	}
+	if _, err := Open(ctx, remote, dir); err != nil {
+		t.Fatal(err)
+	}
+	if u, err := CloneURL(ctx, dir); err != nil || u != remote {
+		t.Errorf("adresse du clone %q, %v", u, err)
+	}
+}

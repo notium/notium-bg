@@ -86,7 +86,7 @@ func TestRecordedAtAndDuration(t *testing.T) {
 func TestViewShowsTasksAndRequestsRetry(t *testing.T) {
 	test.NewTempApp(t)
 	dir := t.TempDir()
-	paths := Paths{State: filepath.Join(dir, "taches.json"), Lock: filepath.Join(dir, "notium-bg.lock"), Journal: dir}
+	paths := Paths{State: filepath.Join(dir, "taches.json"), Lock: filepath.Join(dir, "notium-bg.lock"), Journal: dir, Settings: filepath.Join(dir, "reglages.json"), Status: filepath.Join(dir, "service.json")}
 	store, err := tasks.Open(paths.State)
 	if err != nil {
 		t.Fatal(err)

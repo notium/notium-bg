@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"context"
 	"net/url"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"github.com/notium/notium-bg/internal/gitrepo"
 	"github.com/notium/notium-bg/internal/instance"
 	"github.com/notium/notium-bg/internal/tasks"
 )
@@ -18,6 +20,11 @@ type Paths struct {
 	State   string // état des tâches (taches.json)
 	Lock    string // verrou du service
 	Journal string // dossier du journal
+	// Settings est le fichier des réglages (dépôt associé), écrit par la
+	// fenêtre et lu par le service.
+	Settings string
+	// Status est l'état du service (synchronisation), écrit par le service.
+	Status string
 }
 
 // View est le contenu de la fenêtre de suivi.
@@ -30,13 +37,23 @@ type View struct {
 	list    *widget.List
 	empty   *widget.Label
 	rows    []Row
+	repo    *repoPanel
+	// associated est le dépôt des réglages, running l'état du service, au
+	// dernier rafraîchissement.
+	associated string
+	running    bool
+	// check vérifie l'accès à un dépôt ; remplacée dans les tests.
+	check func(ctx context.Context, url string) error
+	// Window porte les boîtes de dialogue ; sans elle, pas de dialogue.
+	Window fyne.Window
 	// Err est la dernière erreur de lecture, affichée dans l'en-tête.
 	Err error
 }
 
 // New prépare la vue ; [Refresh] la remplit.
 func New(app fyne.App, paths Paths) *View {
-	v := &View{app: app, paths: paths, loc: time.Local}
+	v := &View{app: app, paths: paths, loc: time.Local, check: gitrepo.Check}
+	v.newRepoPanel()
 	v.service = widget.NewLabel("")
 	v.service.TextStyle = fyne.TextStyle{Bold: true}
 	v.summary = widget.NewLabel("")
@@ -57,7 +74,7 @@ func (v *View) Content() fyne.CanvasObject {
 		v.app.OpenURL(&url.URL{Scheme: "file", Path: v.paths.Journal})
 	})
 	header := container.NewBorder(nil, nil, nil, journal, container.NewVBox(v.service, v.summary))
-	return container.NewBorder(container.NewVBox(header, widget.NewSeparator()), nil, nil, nil,
+	return container.NewBorder(container.NewVBox(header, widget.NewSeparator(), v.repoContent(), widget.NewSeparator()), nil, nil, nil,
 		container.NewStack(v.empty, v.list))
 }
 
@@ -66,7 +83,8 @@ func (v *View) Refresh() {
 	list, err := tasks.Read(v.paths.State)
 	v.Err = err
 	v.rows = Rows(list, v.loc)
-	if instance.Running(v.paths.Lock) {
+	v.running = instance.Running(v.paths.Lock)
+	if v.running {
 		v.service.SetText("Service actif")
 		v.service.Importance = widget.SuccessImportance
 	} else {
@@ -74,6 +92,7 @@ func (v *View) Refresh() {
 		v.service.Importance = widget.WarningImportance
 	}
 	v.service.Refresh()
+	v.refreshRepo()
 	summary := Summary(list)
 	if err != nil {
 		summary = "État des tâches illisible : " + err.Error()

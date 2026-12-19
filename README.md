@@ -46,7 +46,7 @@ go build -tags vulkan -o ~/.local/bin/notium-bg ./cmd/notium-bg   # sans -tags v
 mkdir -p ~/.local/share/notium-bg/models
 cp bench-data/models/ggml-large-v3.bin bench-data/models/ggml-silero-v6.2.0.bin ~/.local/share/notium-bg/models/
 mkdir -p ~/.config/notium-bg ~/.config/systemd/user
-cp packaging/systemd/notium-bg.env.exemple ~/.config/notium-bg/notium-bg.env   # puis y mettre l'adresse du dépôt
+cp packaging/systemd/notium-bg.env.exemple ~/.config/notium-bg/notium-bg.env   # facultatif : réglages avancés
 cp packaging/systemd/notium-bg.service ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now notium-bg
@@ -60,11 +60,11 @@ cp packaging/org.notium.NotiumBG.desktop ~/.local/share/applications/
 cp cmd/notium-bg/icone.png ~/.local/share/icons/hicolor/256x256/apps/org.notium.NotiumBG.png
 ```
 
-La fenêtre (`notium-bg fenetre`) montre les transcriptions en cours, en attente, en échec et terminées, et pourquoi une tâche attend. Une tâche en échec peut y être relancée. La fermer n'arrête pas le service.
+La fenêtre (`notium-bg fenetre`) associe le dépôt des notes : elle vérifie l'accès SSH avant de l'enregistrer dans `~/.config/notium-bg/reglages.json`, et le service le clone à son passage suivant. Changer de dépôt ou le dissocier supprime le clone et l'état des transcriptions de l'ancien dépôt ; ce qui y a été envoyé reste. Elle montre aussi les transcriptions en cours, en attente, en échec et terminées, et pourquoi une tâche attend. Une tâche en échec peut y être relancée. La fermer n'arrête pas le service.
 
-`notium-bg run -repo <adresse> -once` fait un seul passage au premier plan, pratique pour un premier essai. `notium-bg taches` affiche l'état des transcriptions (à faire, en cours, en attente d'une note calme, terminée, en échec, abandonnée).
+`notium-bg run -once` fait un seul passage (avec `-repo <adresse>` pour un autre dépôt que celui de la fenêtre) au premier plan, pratique pour un premier essai. `notium-bg taches` affiche l'état des transcriptions (à faire, en cours, en attente d'une note calme, terminée, en échec, abandonnée).
 
-Le dépôt est cloné dans `~/.local/state/notium-bg/depot`, un clone propre à Notium BG. La clé SSH doit servir sans invite (agent SSH de la session, ou clé déclarée dans `~/.ssh/config`) ; en cas d'échec, `notium-bg run -once` affiche la réponse de git.
+Le dépôt est cloné dans `~/.local/state/notium-bg/depot`, un clone propre à Notium BG. La clé SSH doit servir sans invite (agent SSH de la session, ou clé déclarée dans `~/.ssh/config`) ; en cas d'échec, la fenêtre et `notium-bg run -once` affichent la réponse de git.
 
 ## Banc d'essai
 
