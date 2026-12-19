@@ -1,0 +1,193 @@
+// Package gitrepo donne à Notium BG son propre clone du dépôt des notes, par
+// la commande git du système. Notium BG s'y comporte comme un appareil de
+// plus : il récupère, écrit, commite et envoie, sans jamais fusionner lui-même
+// un contenu de l'utilisateur.
+//
+// Le clone appartient à Notium BG seul : personne d'autre n'y écrit. Ses
+// propres modifications non envoyées peuvent donc être abandonnées sans
+// perte, puisqu'elles se recalculent (une transcription déjà faite est
+// gardée dans l'état local).
+package gitrepo
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Author est l'auteur des commits de Notium BG.
+const (
+	AuthorName  = "Notium BG"
+	AuthorEmail = "notium@notium.org"
+)
+
+// ErrRejected signale un envoi refusé parce que le service distant a reçu
+// d'autres commits entre-temps.
+var ErrRejected = errors.New("git : envoi refusé, le service distant a changé")
+
+// Repo est un clone de travail.
+type Repo struct {
+	Dir    string
+	Remote string // nom du service distant, « origin »
+	Branch string // branche des notes sur le service distant
+}
+
+// Open ouvre le clone [dir] ou le crée depuis [url]. La branche suivie est
+// celle par défaut du service distant, sinon main, sinon master.
+func Open(ctx context.Context, url, dir string) (*Repo, error) {
+	if _, err := os.Stat(filepath.Join(dir, ".git")); errors.Is(err, os.ErrNotExist) {
+		if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+			return nil, err
+		}
+		tmp := dir + ".clone"
+		_ = os.RemoveAll(tmp) // Reste d'un clonage interrompu.
+		if _, err := run(ctx, "", "clone", "--quiet", "--origin", "origin", url, tmp); err != nil {
+			return nil, err
+		}
+		if err := os.Rename(tmp, dir); err != nil {
+			return nil, err
+		}
+	} else if err != nil {
+		return nil, err
+	}
+	r := &Repo{Dir: dir, Remote: "origin"}
+	b, err := r.defaultBranch(ctx)
+	if err != nil {
+		return nil, err
+	}
+	r.Branch = b
+	return r, nil
+}
+
+func (r *Repo) defaultBranch(ctx context.Context) (string, error) {
+	if out, err := r.git(ctx, "symbolic-ref", "--quiet", "--short", "refs/remotes/"+r.Remote+"/HEAD"); err == nil {
+		return strings.TrimPrefix(out, r.Remote+"/"), nil
+	}
+	for _, b := range []string{"main", "master"} {
+		if _, err := r.git(ctx, "rev-parse", "--verify", "--quiet", "refs/remotes/"+r.Remote+"/"+b); err == nil {
+			return b, nil
+		}
+	}
+	return "", errors.New("git : branche des notes introuvable sur le service distant")
+}
+
+// Sync récupère le service distant et place le clone exactement sur sa
+// dernière version. Les modifications et commits locaux de Notium BG non
+// envoyés sont abandonnés.
+func (r *Repo) Sync(ctx context.Context) error {
+	if _, err := r.git(ctx, "fetch", "--quiet", "--prune", r.Remote); err != nil {
+		return err
+	}
+	return r.Reset(ctx)
+}
+
+// Reset replace le clone sur la dernière version récupérée, sans réseau.
+func (r *Repo) Reset(ctx context.Context) error {
+	if _, err := r.git(ctx, "checkout", "--quiet", "--force", "-B", r.Branch, r.Remote+"/"+r.Branch); err != nil {
+		return err
+	}
+	_, err := r.git(ctx, "clean", "--quiet", "-d", "--force")
+	return err
+}
+
+// Root rend le dossier du clone.
+func (r *Repo) Root() string { return r.Dir }
+
+// Head rend l'empreinte du commit courant.
+func (r *Repo) Head(ctx context.Context) (string, error) {
+	return r.git(ctx, "rev-parse", "HEAD")
+}
+
+// LastChange rend la date du dernier commit qui touche [path] (relatif au
+// dépôt), ou le zéro s'il n'y en a pas.
+func (r *Repo) LastChange(ctx context.Context, path string) (time.Time, error) {
+	out, err := r.git(ctx, "log", "-1", "--format=%ct", "--", path)
+	if err != nil || out == "" {
+		return time.Time{}, err
+	}
+	sec, err := strconv.ParseInt(out, 10, 64)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Unix(sec, 0), nil
+}
+
+// Commit enregistre [paths] (relatifs au dépôt), et eux seuls, dans un
+// commit de Notium BG.
+func (r *Repo) Commit(ctx context.Context, paths []string, message string) error {
+	if _, err := r.git(ctx, append([]string{"add", "--"}, paths...)...); err != nil {
+		return err
+	}
+	args := []string{
+		"-c", "user.name=" + AuthorName, "-c", "user.email=" + AuthorEmail,
+		"commit", "--quiet", "--no-verify", "-m", message, "--",
+	}
+	_, err := r.git(ctx, append(args, paths...)...)
+	return err
+}
+
+// Push envoie la branche. Un refus parce que le service distant a avancé
+// rend [ErrRejected].
+func (r *Repo) Push(ctx context.Context) error {
+	_, err := r.git(ctx, "push", "--quiet", "--porcelain", r.Remote, "HEAD:refs/heads/"+r.Branch)
+	var ge *Error
+	if errors.As(err, &ge) && (strings.Contains(ge.Output, "[rejected]") ||
+		strings.Contains(ge.Output, "non-fast-forward") || strings.Contains(ge.Output, "fetch first")) {
+		return ErrRejected
+	}
+	return err
+}
+
+// Error est l'échec d'une commande git. Output peut contenir des chemins de
+// notes : il ne va jamais au journal tel quel.
+type Error struct {
+	Command string // sous-commande git (« push », « fetch »…)
+	Code    int
+	Output  string
+}
+
+func (e *Error) Error() string {
+	return fmt.Sprintf("git %s : code %d", e.Command, e.Code)
+}
+
+func (r *Repo) git(ctx context.Context, args ...string) (string, error) {
+	return run(ctx, r.Dir, args...)
+}
+
+// run lance git sans interaction : ni invite de mot de passe, ni éditeur,
+// ni pager, messages en anglais pour être reconnus.
+func run(ctx context.Context, dir string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(),
+		"GIT_TERMINAL_PROMPT=0", "GIT_EDITOR=true", "GIT_PAGER=cat", "LC_ALL=C",
+		"GIT_SSH_COMMAND=ssh -o BatchMode=yes")
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	err := cmd.Run()
+	text := strings.TrimSpace(out.String())
+	if err != nil {
+		sub := ""
+		for _, a := range args {
+			if !strings.HasPrefix(a, "-") && !strings.Contains(a, "=") {
+				sub = a
+				break
+			}
+		}
+		code := -1
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			code = ee.ExitCode()
+		}
+		return text, &Error{Command: sub, Code: code, Output: text}
+	}
+	return text, nil
+}

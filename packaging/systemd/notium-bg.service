@@ -1,0 +1,25 @@
+# Service utilisateur systemd de Notium BG.
+#
+# Installation : voir README.md, section « Service de fond ».
+# Les réglages sont dans ~/.config/notium-bg/notium-bg.env.
+
+[Unit]
+Description=Notium BG : transcription des notes vocales de Notium
+Documentation=https://github.com/notium/notium-bg
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/notium-bg/notium-bg.env
+ExecStart=%h/.local/bin/notium-bg run
+Restart=on-failure
+RestartSec=60
+# Arrêt propre : la transcription en cours reprendra au tronçon suivant.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+# Tâche de fond : le poste reste prioritaire.
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

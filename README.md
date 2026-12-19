@@ -2,16 +2,17 @@
 
 Notium BG est le compagnon de bureau de [Notium](https://github.com/notium/notium). Il tourne en tâche de fond sur un poste Linux, se synchronise avec le même dépôt de notes que Notium, et transcrit en texte les notes vocales qui y sont enregistrées, en français ou en anglais. Tout est local : aucun service web.
 
-> État : banc d'essai. La chaîne de transcription (lecture Ogg Opus, décodage, whisper.cpp) fonctionne et se mesure avec `notium-bench` ; le service de fond arrive à l'étape suivante.
+> État : service de fond en ligne de commande. L'interface graphique (Fyne) arrive à l'étape suivante.
 
-## Fonctionnement prévu
+## Fonctionnement
 
 - Notium BG garde **son propre clone** du dépôt des notes et le synchronise comme un appareil de plus, par la commande `git` du système.
 - Il repère les lignes `{{Voice}}(…)` dont l'enregistrement (`.notium_voice/AAAA/MM/JJ/*.ogg`) n'a pas encore de transcription.
 - Il transcrit l'enregistrement en local (whisper.cpp, modèle Whisper large-v3, carte graphique par Vulkan si elle est présente).
 - Il insère le texte en citation juste sous la ligne `{{Voice}}`, écrit `<nom>.transcript.json` à côté de l'audio, et enregistre les deux dans **un seul commit**.
 - Il ne modifie ni ne retire jamais une ligne existante. Une citation corrigée ou effacée par l'utilisateur n'est jamais réécrite.
-- Il n'écrit dans une note que si elle n'a pas changé depuis 10 minutes, et toujours sur la dernière version du service distant.
+- Il n'écrit dans une note que si elle n'a pas changé depuis 10 minutes, et toujours sur la dernière version du service distant. Si l'envoi est refusé parce qu'un autre appareil a envoyé entre-temps, il abandonne son commit et recommence sur la nouvelle version, sans fusion.
+- La transcription avance par tronçons d'une trentaine de secondes, coupés sur les silences et gardés dans l'état local : après un arrêt, elle reprend au tronçon suivant.
 
 ## Prérequis
 
@@ -36,6 +37,23 @@ go run ./tool/sbom -check     # SBOM à jour
 go build -ldflags "-X main.version=0.1.0" ./cmd/notium-bg
 ./notium-bg -version
 ```
+
+## Service de fond
+
+```sh
+go build -tags vulkan -o ~/.local/bin/notium-bg ./cmd/notium-bg   # sans -tags vulkan : processeur seul
+mkdir -p ~/.local/share/notium-bg/models
+cp bench-data/models/ggml-large-v3.bin bench-data/models/ggml-silero-v6.2.0.bin ~/.local/share/notium-bg/models/
+mkdir -p ~/.config/notium-bg ~/.config/systemd/user
+cp packaging/systemd/notium-bg.env.exemple ~/.config/notium-bg/notium-bg.env   # puis y mettre l'adresse du dépôt
+cp packaging/systemd/notium-bg.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now notium-bg
+```
+
+`notium-bg run -repo <adresse> -once` fait un seul passage au premier plan, pratique pour un premier essai. `notium-bg taches` affiche l'état des transcriptions (à faire, en cours, en attente d'une note calme, terminée, en échec, abandonnée).
+
+Le dépôt est cloné dans `~/.local/state/notium-bg/depot`, un clone propre à Notium BG. La clé SSH doit servir sans invite (agent SSH de la session, ou clé déclarée dans `~/.ssh/config`) ; en cas d'échec, `notium-bg run -once` affiche la réponse de git.
 
 ## Banc d'essai
 
@@ -63,6 +81,11 @@ Le journal est écrit dans `$XDG_STATE_HOME/notium-bg/journal` (par défaut `~/.
 | `internal/audio/` | Lecture Ogg Opus et WAV, décodage en 16 kHz mono |
 | `internal/transcribe/` | Interface des moteurs, choix de la langue, retrait des phrases inventées |
 | `internal/transcribe/whisper/` | Moteur whisper.cpp |
+| `internal/gitrepo/` | Clone propre, synchronisation, commit et envoi par la commande `git` |
+| `internal/voicenotes/` | Lignes `{{Voice}}`, insertion de la citation, fichier `.transcript.json` |
+| `internal/chunk/`, `internal/tasks/` | Découpage en tronçons, état local des tâches et reprise |
+| `internal/service/` | Boucle du service : note calme, commit unique, envoi refusé |
+| `packaging/systemd/` | Service utilisateur systemd et exemple de réglages |
 | `internal/wer/`, `internal/bench/` | Mesure de la fidélité |
 | `cmd/notium-bench/` | Banc d'essai |
 | `tool/deps/` | Compilation des bibliothèques C depuis les copies sous `notium` |
