@@ -24,6 +24,30 @@ Une mise à jour garde les réglages, le dépôt associé, les modèles et l'ét
 
 Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v0.2.0` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour retirer la commande, le service et l'entrée du menu (les modèles, réglages et transcriptions restent).
 
+## Notium BG dev
+
+Notium BG dev est une seconde installation, pour essayer une version en cours de développement sur un **autre dépôt des notes**, pendant que Notium BG continue sur le vrai. Les deux tournent en même temps et ne partagent rien, sauf les modèles de transcription :
+
+| | Notium BG | Notium BG dev |
+|---|---|---|
+| Commande | `notium-bg` | `notium-bg-dev` |
+| Identifiant (bureau, Fyne) | `org.notium.NotiumBG` | `org.notium.NotiumBGDev` |
+| Entrée du menu, logo | « Notium BG », tuile bleue `#007791` | « Notium BG dev », tuile violette `#52006f` |
+| Service systemd | `notium-bg.service` | `notium-bg-dev.service` |
+| Réglages, dépôt associé | `~/.config/notium-bg/` | `~/.config/notium-bg-dev/` |
+| Clone des notes, état, journal | `~/.local/state/notium-bg/` | `~/.local/state/notium-bg-dev/` |
+| Modèles | `~/.local/share/notium-bg/models/` | les mêmes |
+
+Installation et mise à jour, par défaut depuis la branche `main` :
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/notium/notium-bg/main/install.sh | bash -s -- --dev
+```
+
+`--version <branche ou version>` installe une autre branche ; depuis un clone, `./install.sh --dev` installe ce clone tel quel ; `./install.sh --dev --desinstaller` retire Notium BG dev sans toucher à Notium BG. Ouvrez ensuite « Notium BG dev » pour lui associer son dépôt : surtout pas celui de Notium BG, sinon les deux services transcriraient les mêmes notes.
+
+L'édition se choisit à la construction : `go build -ldflags "-X main.edition=dev" -o notium-bg-dev ./cmd/notium-bg`. `install.sh` refuse d'installer une commande de l'autre édition. Avec la carte graphique, chaque service charge son propre exemplaire du modèle (environ 3 Go de mémoire vidéo chacun pendant une transcription).
+
 ## Fonctionnement
 
 - Notium BG garde **son propre clone** du dépôt des notes et le synchronise comme un appareil de plus, par la commande `git` du système.
@@ -113,7 +137,7 @@ Le journal est écrit dans `$XDG_STATE_HOME/notium-bg/journal` (par défaut `~/.
 
 | Chemin | Contenu |
 |---|---|
-| `cmd/notium-bg/` | Point d'entrée de la commande |
+| `cmd/notium-bg/` | Point d'entrée de la commande ; `edition.go` : Notium BG ou Notium BG dev |
 | `internal/` | Logique, chaque choix technique derrière une interface |
 | `internal/journal/` | Journal local |
 | `internal/audio/` | Lecture Ogg Opus et WAV, décodage en 16 kHz mono |

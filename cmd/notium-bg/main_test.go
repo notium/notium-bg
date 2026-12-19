@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,5 +40,71 @@ func TestJournalDirFollowsXDG(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", "relatif") // Ignoré : XDG exige un chemin absolu.
 	if got := defaultJournalDir(); !strings.HasSuffix(got, ".local/state/notium-bg/journal") {
 		t.Errorf("got %q", got)
+	}
+}
+
+// withEdition construit la commande comme -ldflags "-X main.edition=…".
+func withEdition(t *testing.T, e string) {
+	t.Helper()
+	old := edition
+	edition = e
+	t.Cleanup(func() { edition = old })
+}
+
+// Notium BG dev (demande de Bertrand du 19/12/2026) tourne à côté de Notium
+// BG : autre commande, autre identifiant, autres réglages, autre clone et
+// autre verrou ; seuls les modèles sont partagés.
+func TestDevEditionIsSeparateFromNotiumBG(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", "/etat")
+	t.Setenv("XDG_CONFIG_HOME", "/config")
+	t.Setenv("XDG_DATA_HOME", "/donnees")
+	normal := current()
+	normalState, normalSettings, normalModels := stateDir(), settingsPath(), modelsDir()
+
+	withEdition(t, "dev")
+	dev := current()
+	if dev.Command != "notium-bg-dev" || dev.Name != "Notium BG dev" || dev.AppID != "org.notium.NotiumBGDev" {
+		t.Errorf("identité %+v", dev)
+	}
+	if dev.AppID == normal.AppID || bytes.Equal(dev.Icon, normal.Icon) {
+		t.Error("identifiant ou icône partagés avec Notium BG")
+	}
+	if got := stateDir(); got != "/etat/notium-bg-dev" || got == normalState {
+		t.Errorf("dossier d'état %q", got)
+	}
+	if got := settingsPath(); got != "/config/notium-bg-dev/reglages.json" || got == normalSettings {
+		t.Errorf("réglages %q", got)
+	}
+	if got := modelsDir(); got != "/donnees/notium-bg/models" || got != normalModels {
+		t.Errorf("modèles %q, attendus partagés avec %q", got, normalModels)
+	}
+
+	var out bytes.Buffer
+	if code := run([]string{"-version"}, &out, &out); code != 0 || out.String() != "notium-bg-dev dev\n" {
+		t.Errorf("code %d, sortie %q", code, out.String())
+	}
+}
+
+// Le logo de Notium BG dev a une tuile #52006f (demande de Bertrand du
+// 19/12/2026), celui de Notium BG garde sa tuile #007791.
+func TestEditionIconTileColor(t *testing.T) {
+	for _, c := range []struct {
+		edition string
+		want    color.NRGBA
+	}{
+		{"", color.NRGBA{0x00, 0x77, 0x91, 0xff}},
+		{"dev", color.NRGBA{0x52, 0x00, 0x6f, 0xff}},
+	} {
+		withEdition(t, c.edition)
+		img, err := png.Decode(bytes.NewReader(current().Icon))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Haut de la tuile, loin de la vague blanche et des coins arrondis.
+		b := img.Bounds()
+		got := color.NRGBAModel.Convert(img.At(b.Dx()/2, b.Dy()/8)).(color.NRGBA)
+		if got != c.want {
+			t.Errorf("édition %q : tuile %v, attendue %v", c.edition, got, c.want)
+		}
 	}
 }

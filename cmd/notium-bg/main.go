@@ -6,6 +6,9 @@
 //	notium-bg fenetre                                   fenêtre de suivi
 //	notium-bg -version
 //
+// Construite avec -ldflags "-X main.edition=dev", la même commande devient
+// notium-bg-dev (Notium BG dev) : voir edition.go.
+//
 // Les réglages de run peuvent aussi venir de variables d'environnement
 // (NOTIUM_BG_REPO, NOTIUM_BG_MODEL…), ce qu'utilise le service systemd.
 package main
@@ -40,10 +43,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return runWindow(args[1:], stdout, stderr)
 		}
 	}
-	flags := flag.NewFlagSet("notium-bg", flag.ContinueOnError)
+	cmd := current().Command
+	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "usage : notium-bg run -repo <adresse> | notium-bg taches | notium-bg fenetre | notium-bg -version")
+		fmt.Fprintf(stderr, "usage : %[1]s run -repo <adresse> | %[1]s taches | %[1]s fenetre | %[1]s -version\n", cmd)
 		flags.PrintDefaults()
 	}
 	showVersion := flags.Bool("version", false, "affiche la version et s'arrête")
@@ -52,7 +56,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if *showVersion {
-		fmt.Fprintln(stdout, "notium-bg", version)
+		fmt.Fprintln(stdout, cmd, version)
 		return 0
 	}
 	j, err := journal.New(*journalDir)
@@ -65,27 +69,28 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 // stateDir suit la spécification XDG : $XDG_STATE_HOME/notium-bg, sinon
-// ~/.local/state/notium-bg. Il contient le journal, l'état des tâches et le
-// clone du dépôt des notes.
+// ~/.local/state/notium-bg (notium-bg-dev pour Notium BG dev). Il contient
+// le journal, l'état des tâches et le clone du dépôt des notes.
 func stateDir() string {
-	return xdgDir("XDG_STATE_HOME", ".local/state")
+	return xdgDir("XDG_STATE_HOME", ".local/state", current().Command)
 }
 
-// dataDir contient les modèles : $XDG_DATA_HOME/notium-bg, sinon
-// ~/.local/share/notium-bg.
-func dataDir() string {
-	return xdgDir("XDG_DATA_HOME", ".local/share")
+// modelsDir contient les modèles : $XDG_DATA_HOME/notium-bg/models, sinon
+// ~/.local/share/notium-bg/models. Notium BG dev lit les mêmes : ils ne
+// changent pas d'une édition à l'autre, et Whisper large-v3 pèse 2,9 Go.
+func modelsDir() string {
+	return filepath.Join(xdgDir("XDG_DATA_HOME", ".local/share", "notium-bg"), "models")
 }
 
-func xdgDir(variable, fallback string) string {
+func xdgDir(variable, fallback, name string) string {
 	if dir := os.Getenv(variable); filepath.IsAbs(dir) {
-		return filepath.Join(dir, "notium-bg")
+		return filepath.Join(dir, name)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return filepath.Join(os.TempDir(), "notium-bg")
+		return filepath.Join(os.TempDir(), name)
 	}
-	return filepath.Join(home, filepath.FromSlash(fallback), "notium-bg")
+	return filepath.Join(home, filepath.FromSlash(fallback), name)
 }
 
 // Fichiers du dossier d'état partagés avec la fenêtre : verrou du service et
@@ -97,9 +102,9 @@ const (
 
 // settingsPath est le fichier des réglages écrits par la fenêtre :
 // $XDG_CONFIG_HOME/notium-bg/reglages.json, sinon
-// ~/.config/notium-bg/reglages.json.
+// ~/.config/notium-bg/reglages.json (notium-bg-dev pour Notium BG dev).
 func settingsPath() string {
-	return filepath.Join(xdgDir("XDG_CONFIG_HOME", ".config"), "reglages.json")
+	return filepath.Join(xdgDir("XDG_CONFIG_HOME", ".config", current().Command), "reglages.json")
 }
 
 func defaultJournalDir() string {

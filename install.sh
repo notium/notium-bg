@@ -12,6 +12,9 @@
 #
 #   ./install.sh
 #
+# Notium BG dev, une seconde installation qui tourne à côté de la première
+# sur un autre dépôt des notes : ajouter --dev (… | bash -s -- --dev).
+#
 # Options : ./install.sh --aide
 set -euo pipefail
 
@@ -27,12 +30,11 @@ VAD_SHA256=2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987
 data_home=${XDG_DATA_HOME:-$HOME/.local/share}
 case $data_home in /*) ;; *) data_home=$HOME/.local/share ;; esac
 bin_dir=$HOME/.local/bin
-config_dir=$HOME/.config/notium-bg
 unit_dir=$HOME/.config/systemd/user
+# Les modèles servent aux deux éditions (Notium BG et Notium BG dev).
 models_dir=$data_home/notium-bg/models
 apps_dir=$data_home/applications
 icons_dir=$data_home/icons/hicolor
-source_geree=$data_home/notium-bg/source
 
 aide() {
   cat <<'AIDE'
@@ -54,6 +56,10 @@ Options :
   --sans-tests       ne lance pas les tests avant la construction
   --sans-modeles     ne télécharge pas les modèles de transcription
   --binaire FICHIER  installe cette commande notium-bg déjà construite
+  --dev              Notium BG dev : commande notium-bg-dev, service, réglages,
+                     dépôt associé et entrée du menu à part, logo violet ; les
+                     deux éditions tournent en même temps. Par défaut, branche
+                     main ; les modèles sont partagés avec Notium BG
   --desinstaller     retire la commande, le service et l'entrée du menu ;
                      garde les modèles, les réglages et les transcriptions
   --aide             cette aide
@@ -72,6 +78,7 @@ tests=1
 modeles=1
 binaire=
 desinstaller=0
+dev=0
 args=("$@")
 while [ $# -gt 0 ]; do
   case $1 in
@@ -87,11 +94,28 @@ while [ $# -gt 0 ]; do
     --binaire) [ $# -ge 2 ] || erreur "--binaire attend un fichier"; binaire=$2; shift ;;
     --binaire=*) binaire=${1#*=} ;;
     --desinstaller) desinstaller=1 ;;
+    --dev) dev=1 ;;
     -h | --aide | --help) aide; exit 0 ;;
     *) erreur "option inconnue : $1 (voir --aide)" ;;
   esac
   shift
 done
+
+# Tout ce qui distingue Notium BG dev de Notium BG : commande, dossiers,
+# service, entrée du menu et icône portent un autre nom.
+if [ "$dev" = 1 ]; then
+  nom=notium-bg-dev
+  app_id=org.notium.NotiumBGDev
+  titre="Notium BG dev"
+  edition=dev
+else
+  nom=notium-bg
+  app_id=org.notium.NotiumBG
+  titre="Notium BG"
+  edition=
+fi
+config_dir=$HOME/.config/$nom
+source_geree=$data_home/$nom/source
 
 # Chemin absolu : un nom seul (« notium-bg ») serait sinon cherché dans le
 # PATH au lancement.
@@ -107,18 +131,19 @@ fi
 systemd_ok() { systemctl --user show-environment > /dev/null 2>&1; }
 
 desinstaller_tout() {
-  etape "Désinstallation de Notium BG"
+  etape "Désinstallation de $titre"
   if systemd_ok; then
-    systemctl --user disable --now notium-bg.service > /dev/null 2>&1 || true
+    systemctl --user disable --now "$nom.service" > /dev/null 2>&1 || true
   fi
-  rm -f "$unit_dir/notium-bg.service" "$bin_dir/notium-bg" "$apps_dir/org.notium.NotiumBG.desktop"
-  rm -f "$icons_dir"/*/apps/org.notium.NotiumBG.png "$icons_dir/scalable/apps/org.notium.NotiumBG.svg"
+  rm -f "$unit_dir/$nom.service" "$bin_dir/$nom" "$apps_dir/$app_id.desktop"
+  rm -f "$icons_dir"/*/apps/"$app_id.png" "$icons_dir/scalable/apps/$app_id.svg"
   if systemd_ok; then systemctl --user daemon-reload || true; fi
   info "Commande, service et entrée du menu retirés."
   info "Gardés, à supprimer à la main si besoin :"
-  info "  modèles et clone d'installation : $data_home/notium-bg"
+  info "  modèles : $models_dir"
+  info "  clone d'installation : $source_geree"
   info "  réglages : $config_dir"
-  info "  clone des notes, état des transcriptions, journal : ${XDG_STATE_HOME:-$HOME/.local/state}/notium-bg"
+  info "  clone des notes, état des transcriptions, journal : ${XDG_STATE_HOME:-$HOME/.local/state}/$nom"
 }
 
 if [ "$desinstaller" = 1 ]; then
@@ -144,7 +169,7 @@ if [ -z "$source_dir" ] && [ -z "$binaire" ]; then
       [ "$paquets" = 1 ] || erreur "git est nécessaire"
       sudo apt-get update -q && sudo apt-get install -y -q git ca-certificates
     }
-    etape "Code source de Notium BG"
+    etape "Code source de $titre"
     if [ -d "$source_geree/.git" ]; then
       git -C "$source_geree" fetch -q --tags --force --prune origin
     else
@@ -152,6 +177,8 @@ if [ -z "$source_dir" ] && [ -z "$binaire" ]; then
       mkdir -p "$(dirname "$source_geree")"
       git clone -q "$DEPOT_URL" "$source_geree"
     fi
+    # Notium BG dev suit la branche main, sauf --version.
+    if [ -z "$version" ] && [ "$dev" = 1 ]; then version=main; fi
     if [ -z "$version" ]; then
       version=$(git -C "$source_geree" tag -l 'v[0-9]*' --sort=-v:refname | head -n 1)
       [ -n "$version" ] || { version=main; info "Aucune version publiée : branche main."; }
@@ -193,7 +220,7 @@ if [ -n "$source_dir" ]; then
 else
   fichiers=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 fi
-[ -f "$fichiers/packaging/systemd/notium-bg.service" ] || erreur "fichiers d'installation introuvables dans $fichiers"
+[ -f "$fichiers/packaging/systemd/$nom.service" ] || erreur "fichiers d'installation introuvables dans $fichiers"
 
 if [ -f /etc/os-release ]; then
   # shellcheck disable=SC1091
@@ -270,14 +297,19 @@ if [ -z "$binaire" ]; then
     info "Tous les tests passent."
   fi
 
-  etape "Construction de notium-bg"
+  etape "Construction de $nom"
   v=$(git describe --tags --always --dirty 2> /dev/null || echo dev)
   v=${v#v}
-  go build -trimpath -ldflags "-X main.version=$v" -o "$tmp/notium-bg" ./cmd/notium-bg
-  binaire=$tmp/notium-bg
+  go build -trimpath -ldflags "-X main.version=$v -X main.edition=$edition" -o "$tmp/$nom" ./cmd/notium-bg
+  binaire=$tmp/$nom
 fi
 [ -x "$binaire" ] || erreur "commande introuvable ou non exécutable : $binaire"
 nouvelle=$("$binaire" -version) || erreur "$binaire ne démarre pas"
+# Une commande de l'autre édition partagerait les dossiers de celle-ci.
+case $nouvelle in
+  "$nom "*) ;;
+  *) erreur "$binaire est « ${nouvelle%% *} », pas $nom$([ "$dev" = 1 ] && echo " (construire avec -ldflags \"-X main.edition=dev\")" || echo " (retirer --dev ?)")" ;;
+esac
 info "$nouvelle"
 
 # --- Modèles -------------------------------------------------------------------
@@ -312,45 +344,50 @@ fi
 etape "Installation"
 mkdir -p "$bin_dir" "$config_dir" "$unit_dir" "$apps_dir"
 ancienne=
-[ -x "$bin_dir/notium-bg" ] && ancienne=$("$bin_dir/notium-bg" -version 2> /dev/null || true)
+[ -x "$bin_dir/$nom" ] && ancienne=$("$bin_dir/$nom" -version 2> /dev/null || true)
 # Remplacement d'un seul coup : le service en cours garde l'ancienne commande
 # jusqu'à son redémarrage.
-install -m 755 "$binaire" "$bin_dir/.notium-bg.nouveau"
-mv -f "$bin_dir/.notium-bg.nouveau" "$bin_dir/notium-bg"
-info "Commande : $bin_dir/notium-bg"
+install -m 755 "$binaire" "$bin_dir/.$nom.nouveau"
+mv -f "$bin_dir/.$nom.nouveau" "$bin_dir/$nom"
+info "Commande : $bin_dir/$nom"
 
-install -m 644 "$fichiers/packaging/systemd/notium-bg.service" "$unit_dir/notium-bg.service"
-if [ ! -e "$config_dir/notium-bg.env" ]; then
-  install -m 600 "$fichiers/packaging/systemd/notium-bg.env.exemple" "$config_dir/notium-bg.env"
-  info "Réglages avancés : $config_dir/notium-bg.env"
+install -m 644 "$fichiers/packaging/systemd/$nom.service" "$unit_dir/$nom.service"
+if [ ! -e "$config_dir/$nom.env" ]; then
+  # Exemple commun aux deux éditions : seuls les chemins changent.
+  sed -e "s|Réglages de Notium BG,|Réglages de $titre,|" \
+    -e "s|\.config/notium-bg/|.config/$nom/|g" -e "s|/notium-bg\.env|/$nom.env|" -e "s|(notium-bg fenetre)|($nom fenetre)|" \
+    -e "s|^#NOTIUM_BG_STATE=/chemin/notium-bg\$|#NOTIUM_BG_STATE=/chemin/$nom|" \
+    "$fichiers/packaging/systemd/notium-bg.env.exemple" > "$tmp/$nom.env"
+  install -m 600 "$tmp/$nom.env" "$config_dir/$nom.env"
+  info "Réglages avancés : $config_dir/$nom.env"
 else
-  info "Réglages avancés gardés : $config_dir/notium-bg.env"
+  info "Réglages avancés gardés : $config_dir/$nom.env"
 fi
 
 for s in 16 24 32 48 64 128 256 512; do
-  install -D -m 644 "$fichiers/packaging/icons/org.notium.NotiumBG_$s.png" "$icons_dir/${s}x${s}/apps/org.notium.NotiumBG.png"
+  install -D -m 644 "$fichiers/packaging/icons/${app_id}_$s.png" "$icons_dir/${s}x${s}/apps/$app_id.png"
 done
-install -D -m 644 "$fichiers/packaging/icons/org.notium.NotiumBG.svg" "$icons_dir/scalable/apps/org.notium.NotiumBG.svg"
-sed "s|^Exec=.*|Exec=$bin_dir/notium-bg fenetre|" "$fichiers/packaging/org.notium.NotiumBG.desktop" \
-  > "$apps_dir/org.notium.NotiumBG.desktop"
+install -D -m 644 "$fichiers/packaging/icons/$app_id.svg" "$icons_dir/scalable/apps/$app_id.svg"
+sed "s|^Exec=.*|Exec=$bin_dir/$nom fenetre|" "$fichiers/packaging/$app_id.desktop" \
+  > "$apps_dir/$app_id.desktop"
 command -v gtk-update-icon-cache > /dev/null && gtk-update-icon-cache -q -f -t "$icons_dir" 2> /dev/null || true
 command -v update-desktop-database > /dev/null && update-desktop-database -q "$apps_dir" 2> /dev/null || true
-info "Entrée du menu : « Notium BG »"
+info "Entrée du menu : « $titre »"
 
 etape "Service"
 if systemd_ok; then
   systemctl --user daemon-reload
-  systemctl --user enable notium-bg.service > /dev/null 2>&1
-  if systemctl --user is-active --quiet notium-bg.service; then
-    systemctl --user restart notium-bg.service
+  systemctl --user enable "$nom.service" > /dev/null 2>&1
+  if systemctl --user is-active --quiet "$nom.service"; then
+    systemctl --user restart "$nom.service"
     info "Service redémarré sur la nouvelle version."
   else
-    systemctl --user start notium-bg.service
+    systemctl --user start "$nom.service"
     info "Service démarré ; il démarrera aussi à chaque ouverture de session."
   fi
 else
   info "Pas de systemd utilisateur dans cette session : service installé mais pas démarré."
-  info "Depuis une session de bureau : systemctl --user enable --now notium-bg"
+  info "Depuis une session de bureau : systemctl --user enable --now $nom"
 fi
 
 etape "Terminé"
@@ -361,11 +398,12 @@ else
 fi
 case ":$PATH:" in
   *":$bin_dir:"*) ;;
-  *) info "Ajoutez $bin_dir à votre PATH (ou ouvrez une nouvelle session) pour lancer notium-bg directement." ;;
+  *) info "Ajoutez $bin_dir à votre PATH (ou ouvrez une nouvelle session) pour lancer $nom directement." ;;
 esac
 if [ ! -s "$config_dir/reglages.json" ]; then
-  info "Associez maintenant le dépôt des notes : touche Super, puis « Notium BG »"
-  info "(ou $bin_dir/notium-bg fenetre)."
+  info "Associez maintenant le dépôt des notes : touche Super, puis « $titre »"
+  info "(ou $bin_dir/$nom fenetre)."
+  [ "$dev" = 0 ] || info "Choisissez un autre dépôt que celui de Notium BG : les deux éditions écriraient sinon dans les mêmes notes."
 fi
-info "État du service : systemctl --user status notium-bg"
+info "État du service : systemctl --user status $nom"
 info "Mise à jour : relancer la même commande d'installation."
