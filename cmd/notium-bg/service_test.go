@@ -81,3 +81,15 @@ func TestSystemdExampleMatchesTheCommand(t *testing.T) {
 		}
 	}
 }
+
+// L'icône de la fenêtre est le logo de Notium tel quel, la même que celle du
+// menu des applications.
+func TestWindowIconIsNotiumLogo(t *testing.T) {
+	menu, err := os.ReadFile("../../packaging/icons/org.notium.NotiumBG_256.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(menu, icone) {
+		t.Error("cmd/notium-bg/icone.png diffère de packaging/icons/org.notium.NotiumBG_256.png")
+	}
+}
