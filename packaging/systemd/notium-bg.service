@@ -9,7 +9,7 @@ Documentation=https://github.com/notium/notium-bg
 
 [Service]
 Type=simple
-EnvironmentFile=%h/.config/notium-bg/notium-bg.env
+EnvironmentFile=-%h/.config/notium-bg/notium-bg.env
 ExecStart=%h/.local/bin/notium-bg run
 Restart=on-failure
 RestartSec=60

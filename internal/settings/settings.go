@@ -1,0 +1,83 @@
+// Package settings tient les fichiers partagés par la fenêtre de suivi et le
+// service :
+//
+//   - les réglages (le dépôt des notes associé), écrits par la fenêtre et lus
+//     par le service à chaque passage ;
+//   - l'état du service (dernière synchronisation, erreur d'accès), écrit par
+//     le service et lu par la fenêtre.
+//
+// Chaque fichier n'a qu'un seul auteur ; les écritures sont atomiques.
+package settings
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/notium/notium-bg/internal/atomicfile"
+)
+
+// Settings sont les réglages modifiables depuis la fenêtre.
+type Settings struct {
+	// Repo est l'adresse du dépôt des notes, la même que dans Notium ; vide,
+	// aucun dépôt n'est associé.
+	Repo string `json:"repo,omitempty"`
+}
+
+// Read lit les réglages [path] ; un fichier absent donne des réglages vides.
+func Read(path string) (Settings, error) {
+	var s Settings
+	err := readJSON(path, &s)
+	return s, err
+}
+
+// Write enregistre [s] dans [path].
+func Write(path string, s Settings) error {
+	s.Repo = strings.TrimSpace(s.Repo)
+	return writeJSON(path, s)
+}
+
+// Status est l'état du service, vu par la fenêtre.
+type Status struct {
+	// Repo est le dépôt du dernier passage ; vide si aucun n'est associé.
+	Repo string `json:"repo,omitempty"`
+	// Checked est l'heure du dernier passage.
+	Checked time.Time `json:"checked"`
+	// Synced est l'heure de la dernière synchronisation réussie avec Repo.
+	Synced time.Time `json:"synced,omitzero"`
+	// Error dit pourquoi le dernier passage a échoué ; vide s'il a réussi.
+	Error string `json:"error,omitempty"`
+}
+
+// ReadStatus lit l'état [path] ; un fichier absent donne un état vide.
+func ReadStatus(path string) (Status, error) {
+	var s Status
+	err := readJSON(path, &s)
+	return s, err
+}
+
+// WriteStatus enregistre [s] dans [path].
+func WriteStatus(path string, s Status) error {
+	return writeJSON(path, s)
+}
+
+func readJSON(path string, v any) error {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, v)
+}
+
+func writeJSON(path string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	return atomicfile.Write(path, append(data, '\n'), 0o600)
+}
