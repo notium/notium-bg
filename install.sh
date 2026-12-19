@@ -93,6 +93,13 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+# Chemin absolu : un nom seul (« notium-bg ») serait sinon cherché dans le
+# PATH au lancement.
+if [ -n "$binaire" ]; then
+  [ -f "$binaire" ] || erreur "commande introuvable : $binaire"
+  binaire=$(cd "$(dirname "$binaire")" && pwd)/$(basename "$binaire")
+fi
+
 [ "$(id -u)" != 0 ] || erreur "lancez ce script avec votre compte, sans sudo : le service est propre à l'utilisateur."
 
 # systemctl --user, sans échouer si la session n'a pas de gestionnaire
