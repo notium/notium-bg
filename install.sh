@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Installe ou met à jour Notium BG sur un poste Ubuntu, pour l'utilisateur
-# courant : paquets nécessaires, bibliothèques C, commande notium-bg, modèles
+# Installe ou met à jour Notium BG sur un poste Ubuntu ou Linux Mint, pour
+# l'utilisateur courant : paquets nécessaires, bibliothèques C, commande notium-bg, modèles
 # de transcription, service utilisateur systemd et entrée du menu des
 # applications.
 #
@@ -38,7 +38,8 @@ icons_dir=$data_home/icons/hicolor
 
 aide() {
   cat <<'AIDE'
-Installe ou met à jour Notium BG pour l'utilisateur courant (Ubuntu).
+Installe ou met à jour Notium BG pour l'utilisateur courant (Ubuntu ou
+Linux Mint).
 
   install.sh [options]
 
@@ -52,7 +53,7 @@ Options :
   --source DOSSIER   installe ce clone du dépôt tel quel
   --gpu | --cpu      avec ou sans la carte graphique (Vulkan) ; par défaut,
                      la carte graphique si le poste en a une
-  --sans-paquets     n'installe aucun paquet Ubuntu (pas de sudo)
+  --sans-paquets     n'installe aucun paquet (apt, sudo)
   --sans-tests       ne lance pas les tests avant la construction
   --sans-modeles     ne télécharge pas les modèles de transcription
   --binaire FICHIER  installe cette commande notium-bg déjà construite
@@ -222,13 +223,25 @@ else
 fi
 [ -f "$fichiers/packaging/systemd/$nom.service" ] || erreur "fichiers d'installation introuvables dans $fichiers"
 
-if [ -f /etc/os-release ]; then
-  # shellcheck disable=SC1091
-  . /etc/os-release
-  case " ${ID:-} ${ID_LIKE:-} " in
-    *" ubuntu "* | *" debian "*) ;;
-    *) info "Attention : ce script est prévu pour Ubuntu (système trouvé : ${PRETTY_NAME:-inconnu})." ;;
-  esac
+# Systèmes prévus : Ubuntu, et les systèmes bâtis sur Ubuntu, Linux Mint en
+# tête (ID=linuxmint, ID_LIKE="ubuntu debian"). Linux Mint prend ses paquets
+# chez Ubuntu et démarre, lui aussi, avec systemd : le reste du script ne
+# change pas. NOTIUM_BG_OS_RELEASE ne sert qu'aux tests.
+os_release=${NOTIUM_BG_OS_RELEASE:-/etc/os-release}
+if [ -f "$os_release" ]; then
+  # Sous-shell : os-release définit VERSION, NAME…, qui ne doivent pas
+  # remplacer les variables du script.
+  systeme=$(
+    # shellcheck disable=SC1090
+    . "$os_release"
+    case " ${ID:-} ${ID_LIKE:-} " in
+      *" ubuntu "*) prevu=1 ;;
+      *) prevu=0 ;;
+    esac
+    printf '%s %s' "$prevu" "${PRETTY_NAME:-${NAME:-inconnu}}"
+  )
+  info "Système : ${systeme#* }"
+  [ "${systeme%% *}" = 1 ] || info "Attention : ce script est prévu pour Ubuntu et Linux Mint ; les paquets peuvent manquer ou porter un autre nom."
 fi
 
 if [ "$gpu" = auto ]; then
@@ -236,7 +249,7 @@ if [ "$gpu" = auto ]; then
   if compgen -G '/dev/dri/renderD*' > /dev/null; then gpu=vulkan; fi
 fi
 
-# --- Paquets Ubuntu ------------------------------------------------------------
+# --- Paquets ----------------------------------------------------------------
 
 go_suffisant() { # go ≥ 1.21 sait télécharger la version fixée dans go.mod
   command -v go > /dev/null || return 1
@@ -249,7 +262,7 @@ go_suffisant() { # go ≥ 1.21 sait télécharger la version fixée dans go.mod
 }
 
 if [ "$paquets" = 1 ] && [ -z "$binaire" ]; then
-  etape "Paquets Ubuntu"
+  etape "Paquets du système (apt)"
   voulus=(git ca-certificates curl cmake build-essential pkg-config
     libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev
     libxi-dev libxxf86vm-dev libwayland-dev libxkbcommon-dev)
@@ -278,7 +291,7 @@ trap 'rm -rf "$tmp"' EXIT
 if [ -z "$binaire" ]; then
   go_suffisant || erreur "Go 1.21 ou plus récent est nécessaire (paquet golang-go)"
   # La version exacte de Go (go.mod) est téléchargée au besoin, même si le
-  # paquet Ubuntu fixe GOTOOLCHAIN=local.
+  # paquet golang-go d'Ubuntu (et de Linux Mint) fixe GOTOOLCHAIN=local.
   export GOTOOLCHAIN=auto
   cd "$source_dir"
 

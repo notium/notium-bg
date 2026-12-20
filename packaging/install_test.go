@@ -28,6 +28,9 @@ esac
 
 type env struct {
 	home, stubs, binary string
+	// osRelease remplace /etc/os-release (NOTIUM_BG_OS_RELEASE) s'il n'est
+	// pas vide.
+	osRelease string
 }
 
 func newEnv(t *testing.T) env {
@@ -71,6 +74,9 @@ func (e env) runIn(t *testing.T, dir string, args ...string) string {
 	cmd.Env = []string{
 		"HOME=" + e.home,
 		"PATH=" + e.stubs + ":" + os.Getenv("PATH"),
+	}
+	if e.osRelease != "" {
+		cmd.Env = append(cmd.Env, "NOTIUM_BG_OS_RELEASE="+e.osRelease)
 	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -272,6 +278,76 @@ func TestInstallRefusesABinaryOfTheOtherEdition(t *testing.T) {
 	}
 	if exists(t, filepath.Join(e.home, ".local/bin/notium-bg-dev")) {
 		t.Error("commande installée malgré tout")
+	}
+}
+
+// Contenu de /etc/os-release sur les systèmes que vérifient les tests.
+const (
+	osReleaseUbuntu = `PRETTY_NAME="Ubuntu 26.04.1 LTS"
+NAME="Ubuntu"
+VERSION_ID="26.04"
+VERSION="26.04.1 LTS (Resolute Raccoon)"
+VERSION_CODENAME=resolute
+ID=ubuntu
+ID_LIKE=debian
+UBUNTU_CODENAME=resolute
+`
+	osReleaseMint = `NAME="Linux Mint"
+VERSION="27 (Adrien)"
+ID=linuxmint
+ID_LIKE="ubuntu debian"
+PRETTY_NAME="Linux Mint 27"
+VERSION_ID="27"
+VERSION_CODENAME=adrien
+UBUNTU_CODENAME=resolute
+`
+	osReleaseFedora = `NAME="Fedora Linux"
+VERSION="43 (Workstation Edition)"
+ID=fedora
+VERSION_ID=43
+PRETTY_NAME="Fedora Linux 43 (Workstation Edition)"
+`
+)
+
+// Linux Mint (bureau Cinnamon), demande de Bertrand du 20/12/2026 : le
+// script le reconnaît comme Ubuntu et installe commande, service systemd et
+// entrée du menu de la même façon, sans avertissement.
+func TestInstallSupportsLinuxMint(t *testing.T) {
+	for _, tc := range []struct {
+		name, osRelease, system string
+		warns                   bool
+	}{
+		{"Ubuntu", osReleaseUbuntu, "Ubuntu 26.04.1 LTS", false},
+		{"Linux Mint", osReleaseMint, "Linux Mint 27", false},
+		{"Fedora", osReleaseFedora, "Fedora Linux 43 (Workstation Edition)", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.osRelease = filepath.Join(e.stubs, "os-release")
+			write(t, e.osRelease, tc.osRelease, 0o644)
+			out := e.run(t, "--binaire", e.binary, "--sans-modeles")
+
+			if !strings.Contains(out, "Système : "+tc.system+"\n") {
+				t.Errorf("système %q attendu, sortie :\n%s", tc.system, out)
+			}
+			if got := strings.Contains(out, "Attention : ce script est prévu pour Ubuntu et Linux Mint"); got != tc.warns {
+				t.Errorf("avertissement : %v, attendu %v ; sortie :\n%s", got, tc.warns, out)
+			}
+			// os-release définit VERSION : elle ne doit pas devenir la
+			// version à installer, ni rien changer à la suite.
+			if !strings.Contains(out, "notium-bg 0.1.0 installé") {
+				t.Errorf("sortie :\n%s", out)
+			}
+			calls := e.systemctl(t)
+			for _, want := range []string{"--user daemon-reload", "--user enable notium-bg.service", "--user start notium-bg.service"} {
+				if !strings.Contains(calls, want+"\n") {
+					t.Errorf("systemctl %q attendu, appels :\n%s", want, calls)
+				}
+			}
+			if !exists(t, filepath.Join(e.home, ".local/share/applications/org.notium.NotiumBG.desktop")) {
+				t.Error("entrée du menu absente")
+			}
+		})
 	}
 }
 

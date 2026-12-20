@@ -4,7 +4,7 @@ Notium BG est le compagnon de bureau de [Notium](https://github.com/notium/notiu
 
 > Version 0.2 : service de fond et fenêtre de suivi, qui signale les erreurs du service. Notes de version : [CHANGELOG.md](CHANGELOG.md).
 
-## Installation (Ubuntu)
+## Installation (Ubuntu ou Linux Mint)
 
 Une seule commande installe Notium BG pour votre compte, puis le met à jour quand on la relance :
 
@@ -14,13 +14,15 @@ curl -fsSL https://raw.githubusercontent.com/notium/notium-bg/main/install.sh | 
 
 Le script :
 
-1. installe les paquets Ubuntu qui manquent (il demande alors le mot de passe pour `sudo`) ;
+1. installe les paquets qui manquent (`apt`) (il demande alors le mot de passe pour `sudo`) ;
 2. prend la dernière version publiée dans son propre clone du dépôt (`~/.local/share/notium-bg/source`) ;
 3. compile libopus et whisper.cpp, avec la carte graphique (Vulkan) si le poste en a une, lance les tests, puis construit `notium-bg` ; rien n'est installé si un test échoue ;
 4. télécharge les modèles (Whisper large-v3, 2,9 Go, et le modèle de détection de la parole) et vérifie leur empreinte SHA-256 ;
 5. installe la commande dans `~/.local/bin`, le service utilisateur systemd et l'entrée « Notium BG » du menu des applications, puis démarre ou redémarre le service.
 
 Une mise à jour garde les réglages, le dépôt associé, les modèles et l'état des transcriptions. Ensuite, ouvrez « Notium BG » (touche Super) pour associer le dépôt des notes.
+
+Le script est prévu pour Ubuntu 26.04 LTS et pour Linux Mint 27 (bureau Cinnamon, sur la base d'Ubuntu 26.04) : Linux Mint prend ses paquets chez Ubuntu et démarre lui aussi avec systemd, si bien que l'installation, le service utilisateur et l'entrée du menu sont les mêmes ; sous Cinnamon, la touche Super ouvre le menu, où « Notium BG » se trouve dans Accessoires. Le script affiche le système trouvé et prévient s'il ne s'agit ni d'Ubuntu ni d'un système bâti dessus.
 
 Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v0.2.0` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour retirer la commande, le service et l'entrée du menu (les modèles, réglages et transcriptions restent).
 
@@ -61,7 +63,7 @@ L'édition se choisit à la construction : `go build -ldflags "-X main.edition=d
 ## Prérequis
 
 - Go **1.27** (la version exacte est fixée dans `go.mod`)
-- Linux (Ubuntu 26.04 LTS) ; `git`, `cmake`, `gcc`, `g++`
+- Linux (Ubuntu 26.04 LTS ou Linux Mint 27) ; `git`, `cmake`, `gcc`, `g++`
 - Pour la carte graphique : `libvulkan-dev`, `glslc` et `spirv-headers` (pilote Mesa d'Ubuntu, pas de ROCm)
 - Pour la fenêtre de suivi (Fyne) : `libgl1-mesa-dev libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libxxf86vm-dev libwayland-dev libxkbcommon-dev`
 
@@ -98,7 +100,7 @@ systemctl --user daemon-reload
 systemctl --user enable --now notium-bg
 ```
 
-Pour trouver la fenêtre de suivi dans les applications d'Ubuntu (touche Super, puis « Notium BG ») :
+Pour trouver la fenêtre de suivi dans les applications d'Ubuntu ou de Linux Mint (touche Super, puis « Notium BG ») :
 
 ```sh
 mkdir -p ~/.local/share/applications
@@ -149,7 +151,7 @@ Le journal est écrit dans `$XDG_STATE_HOME/notium-bg/journal` (par défaut `~/.
 | `internal/service/` | Boucle du service : note calme, commit unique, envoi refusé |
 | `internal/gui/` | Fenêtre de suivi (Fyne) |
 | `internal/instance/` | Verrou : un seul service par dossier |
-| `install.sh` | Installation et mise à jour sur Ubuntu |
+| `install.sh` | Installation et mise à jour sur Ubuntu et Linux Mint |
 | `packaging/` | Service utilisateur systemd, exemple de réglages, entrée du menu des applications ; tests de `install.sh` |
 | `internal/wer/`, `internal/bench/` | Mesure de la fidélité |
 | `cmd/notium-bench/` | Banc d'essai |
