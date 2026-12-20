@@ -2,7 +2,8 @@
 
 ## À venir
 
-- **Notium BG dev.** Une seconde édition, `notium-bg-dev`, s'installe à côté de Notium BG (`install.sh --dev`) pour essayer une version en cours de développement sur un autre dépôt des notes. Elle a son propre identifiant (`org.notium.NotiumBGDev`), son logo sur tuile violette `#52006f`, son service, ses réglages et son clone ; seuls les modèles sont partagés. Voir la section « Notium BG dev » du README.
+- **Notium BG dev.** Une seconde édition, `notium-bg-dev`, s'installe à côté de Notium BG (`install.sh --dev`) pour essayer une version en cours de développement sur un autre dépôt des notes. Elle a son propre identifiant (`org.notium.NotiumBGDev`), son logo sur tuile bleue `#007791`, son service, ses réglages et son clone ; seuls les modèles sont partagés. Voir la section « Notium BG dev » du README.
+- **Nouveau logo pour Notium BG** : tuile violette `#52006f` au lieu de bleue ; le bleu `#007791` passe à Notium BG dev.
 
 ## 0.2.0
 

@@ -9,13 +9,13 @@ import _ "embed"
 //	go build -ldflags "-X main.edition=dev" -o notium-bg-dev ./cmd/notium-bg
 var edition = ""
 
-// icone est l'icône de Notium sur la tuile bleue de Notium BG.
+// icone est l'icône de Notium sur la tuile violette (#52006f) de Notium BG.
 //
 //go:embed icone.png
 var icone []byte
 
-// iconeDev est la même icône sur une tuile violette (#52006f), pour
-// distinguer Notium BG dev au premier coup d'œil.
+// iconeDev est la même icône sur la tuile bleue (#007791) de Notium BG dev,
+// pour le distinguer au premier coup d'œil.
 //
 //go:embed icone-dev.png
 var iconeDev []byte

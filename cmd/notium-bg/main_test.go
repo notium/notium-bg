@@ -85,15 +85,16 @@ func TestDevEditionIsSeparateFromNotiumBG(t *testing.T) {
 	}
 }
 
-// Le logo de Notium BG dev a une tuile #52006f (demande de Bertrand du
-// 19/12/2026), celui de Notium BG garde sa tuile #007791.
+// L'icône embarquée de Notium BG a une tuile #52006f, celle de Notium BG dev
+// une tuile #007791 (demande de Bertrand du 20/12/2026, qui inverse celle du
+// 19/12/2026).
 func TestEditionIconTileColor(t *testing.T) {
 	for _, c := range []struct {
 		edition string
 		want    color.NRGBA
 	}{
-		{"", color.NRGBA{0x00, 0x77, 0x91, 0xff}},
-		{"dev", color.NRGBA{0x52, 0x00, 0x6f, 0xff}},
+		{"", color.NRGBA{0x52, 0x00, 0x6f, 0xff}},
+		{"dev", color.NRGBA{0x00, 0x77, 0x91, 0xff}},
 	} {
 		withEdition(t, c.edition)
 		img, err := png.Decode(bytes.NewReader(current().Icon))

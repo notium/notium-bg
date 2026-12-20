@@ -57,7 +57,7 @@ Options :
   --sans-modeles     ne télécharge pas les modèles de transcription
   --binaire FICHIER  installe cette commande notium-bg déjà construite
   --dev              Notium BG dev : commande notium-bg-dev, service, réglages,
-                     dépôt associé et entrée du menu à part, logo violet ; les
+                     dépôt associé et entrée du menu à part, logo bleu ; les
                      deux éditions tournent en même temps. Par défaut, branche
                      main ; les modèles sont partagés avec Notium BG
   --desinstaller     retire la commande, le service et l'entrée du menu ;
