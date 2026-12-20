@@ -1,6 +1,18 @@
 # Notes de version
 
-## À venir
+## 0.3.0
+
+Version mineure : Notium BG dev, une seconde édition qui tourne à côté de Notium BG sur un autre dépôt des notes, et l'installation sous Linux Mint.
+
+### Mise à jour
+
+Relancer la commande d'installation : elle prend la dernière version publiée et garde les réglages, les modèles et l'état des transcriptions.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/notium/notium-bg/main/install.sh | bash
+```
+
+### Changements
 
 - **Notium BG dev.** Une seconde édition, `notium-bg-dev`, s'installe à côté de Notium BG (`install.sh --dev`) pour essayer une version en cours de développement sur un autre dépôt des notes. Elle a son propre identifiant (`org.notium.NotiumBGDev`), son logo sur tuile bleue `#007791`, son service, ses réglages et son clone ; seuls les modèles sont partagés. Voir la section « Notium BG dev » du README.
 - **Linux Mint.** `install.sh` prend en charge Linux Mint 27 (bureau Cinnamon) en plus d'Ubuntu : il affiche le système trouvé et ne prévient plus que pour les systèmes qui ne sont pas bâtis sur Ubuntu. Linux Mint utilise systemd comme Ubuntu : le service et l'entrée du menu s'installent de la même façon.
