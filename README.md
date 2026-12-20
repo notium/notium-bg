@@ -32,7 +32,7 @@ Notium BG dev est une seconde installation, pour essayer une version en cours de
 |---|---|---|
 | Commande | `notium-bg` | `notium-bg-dev` |
 | Identifiant (bureau, Fyne) | `org.notium.NotiumBG` | `org.notium.NotiumBGDev` |
-| Entrée du menu, logo | « Notium BG », tuile bleue `#007791` | « Notium BG dev », tuile violette `#52006f` |
+| Entrée du menu, logo | « Notium BG », tuile violette `#52006f` | « Notium BG dev », tuile bleue `#007791` |
 | Service systemd | `notium-bg.service` | `notium-bg-dev.service` |
 | Réglages, dépôt associé | `~/.config/notium-bg/` | `~/.config/notium-bg-dev/` |
 | Clone des notes, état, journal | `~/.local/state/notium-bg/` | `~/.local/state/notium-bg-dev/` |
@@ -111,7 +111,7 @@ sed "s|^Exec=.*|Exec=$HOME/.local/bin/notium-bg fenetre|" packaging/org.notium.N
 gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor 2>/dev/null; true
 ```
 
-L'icône est le logo de Notium, repris de `logos/linux/` du dépôt `notium` (toutes les tailles, et la version vectorielle), sur un fond bleu `#007791` (la couleur d'accent de Notium) au lieu du gris de Notium. La fenêtre (`notium-bg fenetre`) associe le dépôt des notes : elle vérifie l'accès SSH avant de l'enregistrer dans `~/.config/notium-bg/reglages.json`, et le service le clone à son passage suivant. Changer de dépôt ou le dissocier supprime le clone et l'état des transcriptions de l'ancien dépôt ; ce qui y a été envoyé reste. Elle montre aussi les transcriptions en cours, en attente, en échec et terminées, et pourquoi une tâche attend. Une tâche en échec peut y être relancée. La fermer n'arrête pas le service.
+L'icône est le logo de Notium, repris de `logos/linux/` du dépôt `notium` (toutes les tailles, et la version vectorielle), sur un fond violet `#52006f` au lieu du gris de Notium (Notium BG dev : fond bleu `#007791`, la couleur d'accent de Notium). La fenêtre (`notium-bg fenetre`) associe le dépôt des notes : elle vérifie l'accès SSH avant de l'enregistrer dans `~/.config/notium-bg/reglages.json`, et le service le clone à son passage suivant. Changer de dépôt ou le dissocier supprime le clone et l'état des transcriptions de l'ancien dépôt ; ce qui y a été envoyé reste. Elle montre aussi les transcriptions en cours, en attente, en échec et terminées, et pourquoi une tâche attend. Une tâche en échec peut y être relancée. La fermer n'arrête pas le service.
 
 `notium-bg run -once` fait un seul passage (avec `-repo <adresse>` pour un autre dépôt que celui de la fenêtre) au premier plan, pratique pour un premier essai. `notium-bg taches` affiche l'état des transcriptions (à faire, en cours, en attente d'une note calme, terminée, en échec, abandonnée).
 
