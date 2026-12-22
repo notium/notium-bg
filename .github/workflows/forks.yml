@@ -1,0 +1,92 @@
+# Chaque lundi, apporte dans les forks de l'organisation notium les versions
+# stables publiées par leur source depuis au moins 10 jours (tool/forks).
+#
+# L'envoi demande le secret FORKS_TOKEN : un jeton « fine-grained » limité aux
+# forks, avec les droits Contents et Workflows en écriture. Sans lui, le
+# passage note seulement les versions vues, pour que leur âge coure déjà.
+#
+# Le relevé des premières observations est gardé dans la branche forks-releve.
+# Un tag déplacé ou un envoi refusé fait échouer l'exécution : GitHub prévient
+# alors par courriel. Les versions apportées sont annoncées dans une issue.
+name: Synchroniser les forks
+
+on:
+  schedule:
+    - cron: '23 4 * * 1' # lundi, 4 h 23 UTC
+  workflow_dispatch:
+  push: # premier relevé dès la fusion, puis à chaque changement de la liste
+    branches: [main]
+    paths: ['tool/forks/**', '.github/workflows/forks.yml']
+
+permissions:
+  contents: write # branche forks-releve
+  issues: write # annonce des versions apportées
+
+concurrency: forks
+
+jobs:
+  synchroniser:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      # Dépôt en empreintes SHA-256 : clone direct, comme dans ci.yml.
+      - name: Checkout
+        run: |
+          git clone --no-checkout --filter=blob:none \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" .
+          git checkout --detach "$GITHUB_SHA"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Lire le relevé
+        run: |
+          if git show-ref -q --verify refs/remotes/origin/forks-releve; then
+            git worktree add -q -B forks-releve "$RUNNER_TEMP/releve" origin/forks-releve
+          else
+            git worktree add -q --orphan -b forks-releve "$RUNNER_TEMP/releve"
+          fi
+      - name: Synchroniser
+        env:
+          FORKS_TOKEN: ${{ secrets.FORKS_TOKEN }}
+        run: |
+          go build -o "$RUNNER_TEMP/forks" ./tool/forks
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/pubspec.yaml" \
+            https://raw.githubusercontent.com/notium/notium/main/pubspec.yaml
+          options=()
+          if [ -n "$FORKS_TOKEN" ]; then
+            options+=(-envoyer)
+          else
+            echo "::warning::Secret FORKS_TOKEN absent : versions relevées, rien n'est envoyé dans les forks."
+          fi
+          "$RUNNER_TEMP/forks" -releve "$RUNNER_TEMP/releve/observe.tsv" \
+            -rapport "$GITHUB_STEP_SUMMARY" -nouveautes "$RUNNER_TEMP/nouveautes.md" \
+            "${options[@]}" go.mod tool/deps/deps.lock "$RUNNER_TEMP/pubspec.yaml"
+      # Même après une alerte : l'âge des autres versions doit continuer à courir.
+      - name: Garder le relevé
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/releve"
+          [ -f observe.tsv ] || exit 0
+          git add observe.tsv
+          git diff --cached --quiet && exit 0
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "Versions vues le $(date -u +%F)"
+          git -c credential.helper= -c credential.helper='!gh auth git-credential' \
+            push -q origin HEAD:refs/heads/forks-releve
+      - name: Annoncer les versions apportées
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -s "$RUNNER_TEMP/nouveautes.md" ] || exit 0
+          {
+            echo "Ces versions stables, vues depuis au moins 10 jours, sont maintenant dans les forks. Notium et Notium BG ne les utilisent pas encore : les adopter reste une décision explicite."
+            echo
+            cat "$RUNNER_TEMP/nouveautes.md"
+          } > "$RUNNER_TEMP/issue.md"
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Forks : nouvelles versions disponibles ($(date -u +%d/%m/%Y))" \
+            --body-file "$RUNNER_TEMP/issue.md"
