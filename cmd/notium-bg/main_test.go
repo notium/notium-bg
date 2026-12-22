@@ -20,6 +20,21 @@ func TestVersion(t *testing.T) {
 	}
 }
 
+// Le titre de la fenêtre donne la version installée, pour chaque édition
+// (demande de Bertrand du 22/12/2026).
+func TestWindowTitleShowsTheVersion(t *testing.T) {
+	old := version
+	t.Cleanup(func() { version = old })
+	version = "0.4.1"
+	if got := windowTitle(current()); got != "Notium BG – version 0.4.1" {
+		t.Errorf("titre %q", got)
+	}
+	withEdition(t, "dev")
+	if got := windowTitle(current()); got != "Notium BG dev – version 0.4.1" {
+		t.Errorf("titre de Notium BG dev %q", got)
+	}
+}
+
 func TestStartWritesTheJournal(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "journal")
 	var out bytes.Buffer
