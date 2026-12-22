@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	_ "time/tzdata" // Windows n'a pas de base des fuseaux horaires.
 
 	"fyne.io/fyne/v2/test"
 

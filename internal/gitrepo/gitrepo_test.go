@@ -175,7 +175,7 @@ func TestCABG3LineEndingsAreKept(t *testing.T) {
 	if err := r.Push(ctx); err != nil {
 		t.Fatal(err)
 	}
-	gittest.Git(t, phone.Dir, "-c", "core.autocrlf=false", "pull", "--quiet", "origin", "main")
+	gittest.Git(t, phone.Dir, "pull", "--quiet", "origin", "main")
 	if got := phone.Read("crlf.md"); got != "A\r\nB\r\n" {
 		t.Errorf("note envoyée %q", got)
 	}
