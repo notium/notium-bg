@@ -3,6 +3,7 @@ package settings
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -15,7 +16,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 	if err := Write(path, Settings{Repo: "  git@github.com:moi/notes.git \n"}); err != nil {
 		t.Fatal(err)
 	}
-	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
+	if info, err := os.Stat(path); err != nil || (info.Mode().Perm() != 0o600 && runtime.GOOS != "windows") { // Windows n'a pas ces droits.
 		t.Fatalf("fichier : %v, %v", info, err)
 	}
 	if s, err := Read(path); err != nil || s.Repo != "git@github.com:moi/notes.git" {

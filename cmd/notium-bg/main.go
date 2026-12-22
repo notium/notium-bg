@@ -29,6 +29,7 @@ import (
 var version = "dev"
 
 func main() {
+	attachConsole()
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
@@ -70,7 +71,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 // stateDir suit la spécification XDG : $XDG_STATE_HOME/notium-bg, sinon
 // ~/.local/state/notium-bg (notium-bg-dev pour Notium BG dev). Il contient
-// le journal, l'état des tâches et le clone du dépôt des notes.
+// le journal, l'état des tâches et le clone du dépôt des notes. Sous Windows,
+// il est dans %LOCALAPPDATA%, comme les réglages et les modèles (baseDir).
 func stateDir() string {
 	return xdgDir("XDG_STATE_HOME", ".local/state", current().Command)
 }
@@ -86,11 +88,11 @@ func xdgDir(variable, fallback, name string) string {
 	if dir := os.Getenv(variable); filepath.IsAbs(dir) {
 		return filepath.Join(dir, name)
 	}
-	home, err := os.UserHomeDir()
+	base, err := baseDir(fallback)
 	if err != nil {
 		return filepath.Join(os.TempDir(), name)
 	}
-	return filepath.Join(home, filepath.FromSlash(fallback), name)
+	return filepath.Join(base, name)
 }
 
 // Fichiers du dossier d'état partagés avec la fenêtre : verrou du service et

@@ -1,6 +1,7 @@
 # Exécutables construits
 /notium-bg
 /dist/
+/cmd/notium-bg/*.syso
 
 # Modèles de transcription : téléchargés et vérifiés par empreinte, jamais versionnés
 /models/

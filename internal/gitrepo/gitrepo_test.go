@@ -152,3 +152,54 @@ func TestBug20261219GitErrorsSayWhy(t *testing.T) {
 		t.Errorf("%v", fetch)
 	}
 }
+
+// CA-BG-3 : Git pour Windows est réglé d'origine pour convertir les fins de
+// ligne ; les notes gardent les leurs.
+func TestCABG3LineEndingsAreKept(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "gitconfig")
+	os.WriteFile(config, []byte("[core]\n\tautocrlf = true\n"), 0o644)
+	ctx := context.Background()
+	remote, phone := gittest.NewRemote(t, map[string]string{"lf.md": "A\nB\n"})
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
+	r, err := Open(ctx, remote, filepath.Join(t.TempDir(), "depot"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(r.Dir, "lf.md")); string(data) != "A\nB\n" {
+		t.Errorf("note lue %q", data)
+	}
+	os.WriteFile(filepath.Join(r.Dir, "crlf.md"), []byte("A\r\nB\r\n"), 0o644)
+	if err := r.Commit(ctx, []string{"crlf.md"}, "essai"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Push(ctx); err != nil {
+		t.Fatal(err)
+	}
+	gittest.Git(t, phone.Dir, "-c", "core.autocrlf=false", "pull", "--quiet", "origin", "main")
+	if got := phone.Read("crlf.md"); got != "A\r\nB\r\n" {
+		t.Errorf("note envoyée %q", got)
+	}
+}
+
+// Un arrêt brutal pendant une commande git (fermeture de session sous
+// Windows) laisse un verrou, qui ne doit pas bloquer les passages suivants.
+func TestOpenRemovesStaleLocks(t *testing.T) {
+	ctx := context.Background()
+	remote, _ := gittest.NewRemote(t, map[string]string{"note.md": "A\n"})
+	dir := filepath.Join(t.TempDir(), "depot")
+	if _, err := Open(ctx, remote, dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"index.lock", "refs/remotes/origin/main.lock"} {
+		if err := os.WriteFile(filepath.Join(dir, ".git", filepath.FromSlash(name)), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := Open(ctx, remote, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Sync(ctx); err != nil {
+		t.Errorf("synchronisation : %v\n%s", err, Explain(err))
+	}
+}

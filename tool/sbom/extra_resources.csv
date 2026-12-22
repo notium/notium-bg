@@ -11,3 +11,7 @@ EmojiOne Color (police embarquée par Fyne),fyne.io/fyne/v2 v2.8.5,MIT
 EmojiOne (dessins de la police EmojiOne Color),fyne.io/fyne/v2 v2.8.5,CC-BY-4.0
 Whisper large-v3 au format ggml (modèle distribué dans la release modeles-1),large-v3,MIT
 Silero VAD au format ggml (modèle distribué dans la release modeles-1),6.2.0,MIT
+"Bibliothèques de GCC (libgcc, libstdc++, libgomp, liées à notium-bg.exe)",13.2.0,GPL-3.0-with-GCC-exception
+"mingw-w64 (bibliothèques liées à notium-bg.exe)",11.0.1,ZPL-2.1
+"winpthreads (mingw-w64, liée à notium-bg.exe)",11.0.1,MIT
+Inno Setup (programme d'installation pour Windows),6.7.1,LicenseRef-Inno-Setup

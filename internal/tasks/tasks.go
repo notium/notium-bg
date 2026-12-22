@@ -125,7 +125,7 @@ type file struct {
 // Open lit l'état [path], ou part d'un état vide s'il n'existe pas.
 func Open(path string) (*Store, error) {
 	s := &Store{path: path, tasks: map[string]*Task{}}
-	data, err := os.ReadFile(path)
+	data, err := atomicfile.Read(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return s, os.MkdirAll(filepath.Dir(path), 0o700)
 	}
@@ -242,7 +242,7 @@ func (t *Task) clone() Task {
 // Read lit l'état [path] sans le modifier, pour l'interface de suivi : une
 // tâche « en cours » le reste. Un état absent ou illisible est vide.
 func Read(path string) ([]Task, error) {
-	data, err := os.ReadFile(path)
+	data, err := atomicfile.Read(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

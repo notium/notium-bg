@@ -220,6 +220,10 @@ func DescribeError(err error) string {
 		// Le chemin peut nommer une note même sans extension reconnue.
 		return pathErr.Op + " <fichier>: " + mask(pathErr.Err.Error())
 	}
+	var linkErr *os.LinkError
+	if errors.As(err, &linkErr) { // Renommage : deux chemins, sans guillemets.
+		return linkErr.Op + " <fichier>: " + mask(linkErr.Err.Error())
+	}
 	return mask(err.Error())
 }
 

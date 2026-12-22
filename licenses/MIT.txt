@@ -64,3 +64,4 @@ Protocoles Wayland (embarqués par GLFW), version github.com/go-gl/glfw v0.1.0-p
 Protocoles Wayland (embarqués par GLFW), version github.com/go-gl/glfw v0.1.0-pre.2 : Copyright © 2020 Aleix Pol Gonzalez &lt;aleixpol@kde.org&gt;
 Protocoles Wayland (embarqués par GLFW), version github.com/go-gl/glfw v0.1.0-pre.2 : Copyright © 2020 Carlos Garnacho &lt;carlosg@gnome.org&gt;
 EmojiOne Color (police embarquée par Fyne), version fyne.io/fyne/v2 v2.8.5 : Copyright (c) 2016 Adobe Systems Incorporated
+winpthreads (mingw-w64, liée à notium-bg.exe), version 11.0.1 : Copyright (c) 2011-2016 mingw-w64 project

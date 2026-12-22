@@ -1,0 +1,30 @@
+// Icône, manifeste et version de notium-bg.exe, compilés par
+// tool/windows/build.sh, qui définit VERSION et VERSION_NUM.
+#include <windows.h>
+#pragma code_page(65001)
+
+1 ICON "notium-bg.ico"
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "notium-bg.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION VERSION_NUM
+PRODUCTVERSION VERSION_NUM
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+	BLOCK "StringFileInfo"
+	BEGIN
+		BLOCK "040c04b0"
+		BEGIN
+			VALUE "FileDescription", "Notium BG"
+			VALUE "ProductName", "Notium BG"
+			VALUE "OriginalFilename", "notium-bg.exe"
+			VALUE "ProductVersion", VERSION
+			VALUE "LegalCopyright", "Licence CeCILL v2.1"
+		END
+	END
+	BLOCK "VarFileInfo"
+	BEGIN
+		VALUE "Translation", 0x040c, 1200
+	END
+END

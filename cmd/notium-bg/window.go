@@ -47,6 +47,7 @@ func runWindow(args []string, stdout, stderr io.Writer) int {
 		Status:   filepath.Join(*state, statusName),
 	})
 	v.Name, v.Unit = id.Name, id.Command
+	v.Start = serviceStarter(filepath.Join(*state, lockName), "-state", *state, "-config", *config)
 	v.Window = w
 	w.SetContent(v.Content())
 	w.Resize(fyne.NewSize(720, 520))

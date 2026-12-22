@@ -1,6 +1,6 @@
 # Notium BG
 
-Notium BG est le compagnon de bureau de [Notium](https://github.com/notium/notium). Il tourne en tâche de fond sur un poste Linux, se synchronise avec le même dépôt de notes que Notium, et transcrit en texte les notes vocales qui y sont enregistrées, en français ou en anglais. Tout est local : aucun service web.
+Notium BG est le compagnon de bureau de [Notium](https://github.com/notium/notium). Il tourne en tâche de fond sur un poste Linux ou Windows, se synchronise avec le même dépôt de notes que Notium, et transcrit en texte les notes vocales qui y sont enregistrées, en français ou en anglais. Tout est local : aucun service web.
 
 > Version 0.4 : service de fond et fenêtre de suivi, qui signale les erreurs du service et règle le délai avant transcription ; édition Notium BG dev ; installation sous Ubuntu ou Linux Mint. Notes de version : [CHANGELOG.md](CHANGELOG.md).
 
@@ -25,6 +25,31 @@ Une mise à jour garde les réglages, le dépôt associé, les modèles et l'ét
 Le script est prévu pour Ubuntu 26.04 LTS et pour Linux Mint 27 (bureau Cinnamon, sur la base d'Ubuntu 26.04) : Linux Mint prend ses paquets chez Ubuntu et démarre lui aussi avec systemd, si bien que l'installation, le service utilisateur et l'entrée du menu sont les mêmes ; sous Cinnamon, la touche Super ouvre le menu, où « Notium BG » se trouve dans Accessoires. Le script affiche le système trouvé et prévient s'il ne s'agit ni d'Ubuntu ni d'un système bâti dessus.
 
 Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v0.4.1` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour retirer la commande, le service et l'entrée du menu (les modèles, réglages et transcriptions restent).
+
+## Installation (Windows 10 ou 11)
+
+1. Téléchargez `notium-bg-X.Y.Z-windows-setup.exe` dans la [dernière version publiée](https://github.com/notium/notium-bg/releases/latest), puis lancez-le. Il n'est pas signé : Windows affiche « Windows a protégé votre ordinateur » ; choisissez « Informations complémentaires », puis « Exécuter quand même ».
+2. L'installateur ne demande pas de droits d'administrateur. Il installe Notium BG pour votre compte, télécharge ses dépendances et vérifie leur empreinte SHA-256 : les modèles de transcription (2,9 Go) et [Git pour Windows](https://gitforwindows.org) (édition MinGit, réservée à Notium BG : un Git déjà installé n'est ni utilisé ni modifié). Prévoyez 7 Go libres pendant l'installation.
+3. Le service démarre aussitôt, puis à chaque ouverture de session, sans fenêtre. Ouvrez « Notium BG » dans le menu Démarrer pour associer le dépôt des notes.
+
+Notium BG se connecte au dépôt par SSH, avec une clé sans phrase de passe du dossier `C:\Users\<vous>\.ssh`. Si ce poste n'en a pas encore, ouvrez PowerShell :
+
+```powershell
+ssh-keygen -t ed25519                      # touche Entrée à chaque question : ni nom ni phrase de passe
+Get-Content "$HOME\.ssh\id_ed25519.pub"   # à ajouter aux clés SSH de votre compte GitHub
+ssh -T git@github.com                      # répondre « yes » la première fois
+```
+
+Il faut un processeur 64 bits avec les instructions AVX2 (la plupart depuis 2013). La carte graphique sert si son pilote prend en charge Vulkan ; sinon la transcription utilise le processeur, bien plus lentement.
+
+Mise à jour : lancez l'installateur de la nouvelle version ; les réglages, les modèles et l'état des transcriptions sont gardés. Désinstallation : Paramètres → Applications ; les modèles, réglages et transcriptions restent dans `%LOCALAPPDATA%\notium-bg`, à supprimer à la main si besoin.
+
+Différences avec Linux :
+
+- Réglages, clone des notes, état, journal et modèles sont tous dans `%LOCALAPPDATA%\notium-bg`. Les réglages avancés `NOTIUM_BG_…` se définissent comme variables d'environnement de l'utilisateur, et valent à la prochaine ouverture de session.
+- Si le service est arrêté, la fenêtre propose un bouton « Démarrer ». Il n'est pas relancé tout seul après une panne, seulement à la prochaine ouverture de session.
+- Une note ou un dossier dont le nom est interdit par Windows (`:`, `?`, `"`…) empêche la récupération du dépôt.
+- Notium BG dev n'a pas d'installateur pour Windows.
 
 ## Notium BG dev
 
@@ -100,6 +125,13 @@ systemctl --user daemon-reload
 systemctl --user enable --now notium-bg
 ```
 
+Pour Windows, `notium-bg.exe` se construit sous Linux (Ubuntu 24.04), avec `g++-mingw-w64-x86-64-posix`, `glslc`, `spirv-headers` et `libvulkan-dev` ; [« Windows »](.github/workflows/windows.yml) fait ensuite l'installateur avec Inno Setup, l'essaie sur une machine Windows et l'ajoute à chaque version publiée :
+
+```sh
+CIBLE=windows tool/deps/build.sh
+tool/windows/build.sh 0.4.1       # dist/windows/notium-bg.exe
+```
+
 Pour trouver la fenêtre de suivi dans les applications d'Ubuntu ou de Linux Mint (touche Super, puis « Notium BG ») :
 
 ```sh
@@ -164,6 +196,8 @@ L'envoi demande le secret `FORKS_TOKEN` : un [jeton à portée limitée](https:/
 | `internal/gui/` | Fenêtre de suivi (Fyne) |
 | `internal/instance/` | Verrou : un seul service par dossier |
 | `install.sh` | Installation et mise à jour sur Ubuntu et Linux Mint |
+| `packaging/windows/` | Installateur Windows (Inno Setup), icône et manifeste de `notium-bg.exe` |
+| `tool/windows/` | Construction pour Windows, tests et essai de l'installateur |
 | `packaging/` | Service utilisateur systemd, exemple de réglages, entrée du menu des applications ; tests de `install.sh` |
 | `internal/wer/`, `internal/bench/` | Mesure de la fidélité |
 | `cmd/notium-bench/` | Banc d'essai |

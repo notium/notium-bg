@@ -5,11 +5,13 @@ package instance
 import (
 	"errors"
 	"os"
-	"syscall"
 )
 
 // ErrBusy signale qu'un autre service tient déjà le verrou.
 var ErrBusy = errors.New("un autre notium-bg utilise déjà ce dossier")
+
+// errHeld est rendue par tryLock quand un autre tient le verrou.
+var errHeld = errors.New("verrou tenu")
 
 // Lock prend le verrou [path] ; le verrou est rendu par la fonction rendue,
 // ou à l'arrêt du processus, même brutal.
@@ -18,9 +20,9 @@ func Lock(path string) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := tryLock(f, true); err != nil {
 		f.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
+		if errors.Is(err, errHeld) {
 			return nil, ErrBusy
 		}
 		return nil, err
@@ -34,10 +36,6 @@ func Running(path string) bool {
 	if err != nil {
 		return false
 	}
-	defer f.Close()
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err != nil {
-		return errors.Is(err, syscall.EWOULDBLOCK)
-	}
-	syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
-	return false
+	defer f.Close() // Rend aussi le verrou pris pour l'essai.
+	return errors.Is(tryLock(f, false), errHeld)
 }

@@ -1,4 +1,4 @@
-//go:build vulkan
+//go:build vulkan && !windows
 
 package whisper
 

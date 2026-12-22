@@ -95,6 +95,7 @@ func runService(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	defer unlock()
+	lowerPriority()
 
 	j, err := journal.New(filepath.Join(*state, "journal"))
 	if err != nil {
