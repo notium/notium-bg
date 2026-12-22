@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
@@ -149,5 +150,36 @@ func TestDissociateClearsTheSettings(t *testing.T) {
 	v.Refresh()
 	if v.repo.url.Text != "Aucun dépôt associé" {
 		t.Errorf("%q", v.repo.url.Text)
+	}
+}
+
+// Demande de Bertrand du 22/12/2026 : l'installateur Windows crée la clé SSH,
+// et la fenêtre la donne à copier dans GitHub.
+func TestAssociationShowsTheKeyOfNotiumBG(t *testing.T) {
+	v, _ := repoView(t)
+	v.PublicKey = "ssh-ed25519 AAAA notium-bg"
+	content := v.keyContent()
+	w := test.NewTempWindow(t, content)
+	w.Resize(fyne.NewSize(500, 200))
+	var copyKey *widget.Button
+	for _, o := range test.LaidOutObjects(content) {
+		if b, ok := o.(*widget.Button); ok && b.Text == "Copier la clé" {
+			copyKey = b
+		}
+	}
+	if copyKey == nil {
+		t.Fatal("bouton « Copier la clé » absent")
+	}
+	test.Tap(copyKey)
+	if got := v.app.Clipboard().Content(); got != v.PublicKey {
+		t.Errorf("presse-papiers %q", got)
+	}
+
+	refused := "git fetch : code 128 (clé SSH refusée ou indisponible)"
+	if got := hint(refused, true); got != addKeyHint {
+		t.Errorf("conseil avec la clé de Notium BG : %q", got)
+	}
+	if got := hint(refused, false); !strings.Contains(got, "~/.ssh/config") {
+		t.Errorf("conseil sans clé de Notium BG : %q", got)
 	}
 }

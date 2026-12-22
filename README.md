@@ -32,17 +32,13 @@ Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options u
 2. L'installateur ne demande pas de droits d'administrateur. Il installe Notium BG pour votre compte, télécharge ses dépendances et vérifie leur empreinte SHA-256 : les modèles de transcription (2,9 Go) et [Git pour Windows](https://gitforwindows.org) (édition MinGit, réservée à Notium BG : un Git déjà installé n'est ni utilisé ni modifié). Prévoyez 7 Go libres pendant l'installation.
 3. Le service démarre aussitôt, puis à chaque ouverture de session, sans fenêtre. Ouvrez « Notium BG » dans le menu Démarrer pour associer le dépôt des notes.
 
-Notium BG se connecte au dépôt par SSH, avec une clé sans phrase de passe du dossier `C:\Users\<vous>\.ssh`. Si ce poste n'en a pas encore, ouvrez PowerShell :
+L'installateur crée une clé SSH réservée à Notium BG, sans phrase de passe : `C:\Users\<vous>\.ssh\id_ed25519_notium-bg`. Si elle existe déjà, elle est réutilisée : une mise à jour ne demande pas de l'ajouter de nouveau à GitHub. La fenêtre la montre quand vous associez le dépôt : « Copier la clé », puis « Ouvrir GitHub » pour l'ajouter à votre compte (ou, pour la limiter au dépôt des notes, dans Settings → Deploy keys de ce dépôt, en cochant « Allow write access »). Vos autres clés ne sont pas modifiées, et servent aussi si le dépôt les accepte.
 
-```powershell
-ssh-keygen -t ed25519                      # touche Entrée à chaque question : ni nom ni phrase de passe
-Get-Content "$HOME\.ssh\id_ed25519.pub"   # à ajouter aux clés SSH de votre compte GitHub
-ssh -T git@github.com                      # répondre « yes » la première fois
-```
+GitHub est reconnu d'office. Pour un autre serveur, connectez-vous-y une fois depuis PowerShell (`ssh -T git@serveur`) et répondez « yes » après avoir vérifié son empreinte.
 
 Il faut un processeur 64 bits avec les instructions AVX2 (la plupart depuis 2013). La carte graphique sert si son pilote prend en charge Vulkan ; sinon la transcription utilise le processeur, bien plus lentement.
 
-Mise à jour : lancez l'installateur de la nouvelle version ; les réglages, les modèles et l'état des transcriptions sont gardés. Désinstallation : Paramètres → Applications ; les modèles, réglages et transcriptions restent dans `%LOCALAPPDATA%\notium-bg`, à supprimer à la main si besoin.
+Mise à jour : lancez l'installateur de la nouvelle version ; les réglages, les modèles et l'état des transcriptions sont gardés. Désinstallation : Paramètres → Applications ; la clé SSH de Notium BG est supprimée du poste (retirez-la aussi de votre compte GitHub) ; les modèles, réglages et transcriptions restent dans `%LOCALAPPDATA%\notium-bg`, à supprimer à la main si besoin.
 
 Différences avec Linux :
 
@@ -194,6 +190,7 @@ L'envoi demande le secret `FORKS_TOKEN` : un [jeton à portée limitée](https:/
 | `internal/chunk/`, `internal/tasks/` | Découpage en tronçons, état local des tâches et reprise |
 | `internal/service/` | Boucle du service : note calme, commit unique, envoi refusé |
 | `internal/gui/` | Fenêtre de suivi (Fyne) |
+| `internal/sshkey/` | Clé SSH réservée à Notium BG (`notium-bg cle-ssh`) |
 | `internal/instance/` | Verrou : un seul service par dossier |
 | `install.sh` | Installation et mise à jour sur Ubuntu et Linux Mint |
 | `packaging/windows/` | Installateur Windows (Inno Setup), icône et manifeste de `notium-bg.exe` |

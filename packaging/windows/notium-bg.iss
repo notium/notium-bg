@@ -77,6 +77,8 @@ Name: "{autoprograms}\Notium BG"; Filename: "{app}\notium-bg.exe"; Parameters: "
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Notium BG"; ValueData: """{app}\notium-bg.exe"" run"; Flags: uninsdeletevalue
 
 [Run]
+; Clé SSH réservée à Notium BG, créée la première fois et réutilisée ensuite ; la fenêtre la montre.
+Filename: "{app}\notium-bg.exe"; Parameters: "cle-ssh"; StatusMsg: "Création de la clé SSH de Notium BG…"
 Filename: "{app}\notium-bg.exe"; Parameters: "run"; Flags: nowait
 Filename: "{app}\notium-bg.exe"; Parameters: "fenetre"; Description: "Ouvrir Notium BG pour associer le dépôt des notes"; Flags: nowait postinstall skipifsilent
 
@@ -85,6 +87,11 @@ Type: filesandordirs; Name: "{app}\git"
 ; Créé par PrepareToInstall, avant l'installation : Inno Setup ne le retire pas
 ; de lui-même.
 Type: dirifempty; Name: "{app}"
+; Clé SSH de Notium BG (sshkey.DefaultPath) et sa configuration, retirées avec
+; lui ; les autres clés restent. Une mise à jour ne passe pas par ici.
+Type: files; Name: "{%USERPROFILE}\.ssh\id_ed25519_notium-bg"
+Type: files; Name: "{%USERPROFILE}\.ssh\id_ed25519_notium-bg.pub"
+Type: filesandordirs; Name: "{localappdata}\notium-bg\ssh"
 
 [Code]
 var

@@ -235,7 +235,7 @@ func run(ctx context.Context, dir string, args ...string) (string, error) {
 	cmd.Env = append(os.Environ(),
 		"GIT_TERMINAL_PROMPT=0", "GIT_EDITOR=true", "GIT_PAGER=cat", "LC_ALL=C",
 		"GCM_INTERACTIVE=never", // Git pour Windows ouvrirait une fenêtre de connexion.
-		"GIT_SSH_COMMAND=ssh -o BatchMode=yes")
+		"GIT_SSH_COMMAND="+sshCommand())
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out
@@ -257,6 +257,19 @@ func run(ctx context.Context, dir string, args ...string) (string, error) {
 		return text, &Error{Command: sub, Code: code, Output: text, Cause: cause(text)}
 	}
 	return text, nil
+}
+
+// SSHConfig est la configuration de ssh à utiliser (package sshkey), fixée au
+// démarrage ; vide, celle de l'utilisateur.
+var SSHConfig string
+
+// sshCommand est la commande ssh de git, qui la confie à un shell.
+func sshCommand() string {
+	command := "ssh -o BatchMode=yes"
+	if SSHConfig != "" {
+		command += " -F '" + strings.ReplaceAll(filepath.ToSlash(SSHConfig), "'", `'\''`) + "'"
+	}
+	return command
 }
 
 // Check vérifie que le dépôt [url] est joignable sans invite : adresse,

@@ -41,6 +41,10 @@ type View struct {
 	// Start démarre le service quand il est arrêté (Windows). Nil, la fenêtre
 	// indique la commande systemd à lancer.
 	Start func() error
+	// PublicKey est la clé SSH publique réservée à Notium BG, à ajouter au
+	// compte qui héberge les notes ; vide, il utilise celles de
+	// l'utilisateur.
+	PublicKey string
 
 	app     fyne.App
 	paths   Paths

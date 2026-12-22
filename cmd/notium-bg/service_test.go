@@ -135,3 +135,24 @@ func TestLogoBackgroundOfEachEdition(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateKeyPrintsThePublicKey(t *testing.T) {
+	home, state := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // Windows
+	var first, second bytes.Buffer
+	if code := run([]string{"cle-ssh", "-state", state}, &first, &first); code != 0 || !strings.HasPrefix(first.String(), "ssh-ed25519 ") {
+		t.Fatalf("code %d : %s", code, first.String())
+	}
+	if run([]string{"cle-ssh", "-state", state}, &second, &second); second.String() != first.String() {
+		t.Errorf("clé changée : %s puis %s", first.String(), second.String())
+	}
+	if _, err := os.Stat(filepath.Join(home, ".ssh", "id_ed25519_notium-bg")); err != nil {
+		t.Error(err)
+	}
+	withEdition(t, "dev")
+	var dev bytes.Buffer
+	if run([]string{"cle-ssh", "-state", t.TempDir()}, &dev, &dev); dev.String() == first.String() {
+		t.Error("clé partagée avec Notium BG dev")
+	}
+}

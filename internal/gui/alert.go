@@ -39,7 +39,7 @@ func withAlpha(c color.Color, a uint8) color.Color {
 func (v *View) refreshAlert() {
 	text := ""
 	if v.failure != "" {
-		text = AlertText(v.status, v.failure, v.loc)
+		text = AlertText(v.status, v.failure, v.loc, v.PublicKey != "")
 	}
 	if text == v.alertText.Text {
 		return
@@ -67,23 +67,32 @@ func (v *View) Alert() string {
 }
 
 // AlertText écrit le bandeau pour l'erreur [failure] du dernier passage de
-// [s] : ce qui a échoué, depuis quand, et quoi faire.
-func AlertText(s settings.Status, failure string, loc *time.Location) string {
+// [s] : ce qui a échoué, depuis quand, et quoi faire. [ownKey] dit si Notium
+// BG a sa propre clé SSH.
+func AlertText(s settings.Status, failure string, loc *time.Location, ownKey bool) string {
 	text := "Le dernier passage du service a échoué " + Ago(s.Checked, loc) + " : " + failure
 	if s.Failures > 1 && !s.FailingSince.IsZero() {
 		text += fmt.Sprintf("\n%d passages en échec à la suite, depuis %s.", s.Failures, strings.TrimPrefix(Ago(s.FailingSince, loc), "à "))
 	}
-	if h := hint(failure); h != "" {
+	if h := hint(failure, ownKey); h != "" {
 		text += "\n" + h
 	}
 	return text + "\nLe service réessaie à chaque passage ; le bandeau disparaît dès qu'un passage réussit."
 }
 
+const addKeyHint = "Ajoutez la clé SSH de Notium BG au compte qui héberge vos notes : elle est montrée quand on associe ou change le dépôt."
+
+func keyRefused(failure string) bool {
+	return strings.Contains(failure, "(clé SSH refusée") || strings.Contains(failure, "(accès au dépôt refusé")
+}
+
 // hint rend un conseil pour l'erreur [failure], selon la cause reconnue
 // par gitrepo.
-func hint(failure string) string {
+func hint(failure string, ownKey bool) string {
 	switch {
-	case strings.Contains(failure, "(clé SSH refusée"), strings.Contains(failure, "(accès au dépôt refusé"):
+	case ownKey && keyRefused(failure):
+		return addKeyHint
+	case keyRefused(failure):
 		return "Le service n'a pas pu utiliser de clé SSH acceptée par le dépôt. La clé de l'agent du trousseau " +
 			"n'est pas toujours prête pour lui (juste après l'ouverture de session) : une clé dédiée sans " +
 			"phrase de passe, déclarée dans ~/.ssh/config, évite ce problème."

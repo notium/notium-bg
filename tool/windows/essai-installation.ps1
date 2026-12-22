@@ -59,6 +59,8 @@ Verifier ((Get-FileHash "$donnees\models\ggml-large-v3.bin").Hash -eq '64d182b44
 Verifier (@(Get-ChildItem "$donnees\models").Count -eq 2) 'aucun reste de téléchargement'
 Verifier ((Get-ItemProperty $cleRun).'Notium BG' -eq "`"$exe`" run") 'démarrage à l''ouverture de session'
 Verifier (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Notium BG.lnk") 'entrée du menu Démarrer'
+Verifier ((Get-Content "$env:USERPROFILE\.ssh\id_ed25519_notium-bg.pub") -match '^ssh-ed25519 .* notium-bg$') 'clé SSH créée'
+$cle = (Get-FileHash "$env:USERPROFILE\.ssh\id_ed25519_notium-bg").Hash
 $service = ServiceActif
 Verifier ($null -ne $service) 'service démarré'
 Start-Sleep 3
@@ -107,14 +109,24 @@ Write-Host $r.Texte
 
 Write-Host '== ssh fourni avec Git'
 $ssh = "$env:USERPROFILE\.ssh"
-if (Test-Path $ssh) { Rename-Item $ssh '.ssh-avant' }
+if (Test-Path "$ssh\known_hosts") { Rename-Item "$ssh\known_hosts" known_hosts.avant }
 $r = Lancer $exe 'run', '-once', '-repo', 'git@github.com:notium/absent.git', '-state', "`"$travail\ssh`""
-Verifier ($r.Texte -match 'hôte SSH non reconnu') 'serveur inconnu signalé'
-New-Item -ItemType Directory $ssh | Out-Null
-# Clé publique de GitHub, prise dans son API (https), comme known_hosts.
-(Invoke-RestMethod https://api.github.com/meta).ssh_keys | ForEach-Object { "github.com $_" } | Set-Content -Encoding ascii "$ssh\known_hosts"
+Verifier ($r.Texte -match 'hôte SSH non reconnu') 'serveur inconnu signalé sans la clé de Notium BG'
+# Avec sa clé, Notium BG connaît GitHub, même sans ~/.ssh/known_hosts.
+$r = Lancer $exe 'cle-ssh', '-state', "`"$travail\ssh`""
+Verifier ($r.Texte.Trim() -eq (Get-Content "$ssh\id_ed25519_notium-bg.pub").Trim()) 'clé existante réutilisée'
+$officielles = (Invoke-RestMethod https://api.github.com/meta).ssh_keys | ForEach-Object { "github.com $_" } | Sort-Object
+$connues = Get-Content "$travail\ssh\ssh\known_hosts" | Where-Object { $_ } | Sort-Object
+Verifier (($officielles -join "`n") -ceq ($connues -join "`n")) 'clés de serveur de GitHub à jour'
 $r = Lancer $exe 'run', '-once', '-repo', 'git@github.com:notium/absent.git', '-state', "`"$travail\ssh`""
-Verifier ($r.Texte -match 'clé SSH refusée') 'ssh lit C:\Users\…\.ssh et joint GitHub'
+Verifier ($r.Texte -match 'clé SSH refusée') 'GitHub reconnu ; il refuse la clé, inconnue de lui'
+# Vraie connexion avec cette clé, au serveur ssh de cette machine.
+$autorisees = "$env:ProgramData\ssh\administrators_authorized_keys"
+Start-Service sshd
+Copy-Item "$ssh\id_ed25519_notium-bg.pub" $autorisees
+icacls $autorisees /inheritance:r /grant 'SYSTEM:F' /grant 'BUILTIN\Administrators:F' | Out-Null
+$r = Lancer "$app\git\usr\bin\ssh.exe" '-F', "`"$travail\ssh\ssh\config`"", '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new', "$env:USERNAME@localhost", 'echo', 'connecte'
+Verifier ($r.Texte -match 'connecte') "clé acceptée par un serveur ssh $($r.Texte)"
 $env:PATH = $chemin
 
 & $gitTest -C $telephone -c core.autocrlf=false pull -q origin main
@@ -135,8 +147,10 @@ Verifier (((Get-Date) - $debut).TotalSeconds -lt 120) 'rien de téléchargé de 
 $apres = ServiceActif
 Verifier ($null -ne $apres -and $apres.ProcessId -ne $avant) 'service redémarré'
 Verifier ((Get-Content "$donnees\reglages.json" -Raw) -match '"calm_minutes": 5') 'réglages gardés'
+Verifier ((Get-FileHash "$env:USERPROFILE\.ssh\id_ed25519_notium-bg").Hash -eq $cle) 'clé SSH gardée'
 
 Write-Host '== Désinstallation'
+'autre clé' | Set-Content "$env:USERPROFILE\.ssh\id_essai"
 Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', "/LOG=`"$travail\retrait.log`"" -Wait
 foreach ($i in 1..20) { if (Test-Path $app) { Start-Sleep 1 } }
 if (Test-Path $app) {
@@ -147,3 +161,5 @@ Verifier (-not (Test-Path $app)) 'application retirée'
 Verifier (@(Get-Process notium-bg -ErrorAction SilentlyContinue).Count -eq 0) 'service arrêté'
 Verifier ($null -eq (Get-ItemProperty $cleRun).'Notium BG') 'démarrage automatique retiré'
 Verifier ((Test-Path "$donnees\models\ggml-large-v3.bin") -and (Test-Path "$donnees\reglages.json")) 'modèles et réglages gardés'
+Verifier (@(Get-ChildItem "$env:USERPROFILE\.ssh" -Filter '*notium-bg*').Count -eq 0) 'clé SSH de Notium BG supprimée'
+Verifier (Test-Path "$env:USERPROFILE\.ssh\id_essai") 'autres clés gardées'

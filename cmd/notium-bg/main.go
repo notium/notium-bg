@@ -4,6 +4,7 @@
 //	notium-bg run -repo <adresse du dépôt des notes>   service de transcription
 //	notium-bg taches                                    état des transcriptions
 //	notium-bg fenetre                                   fenêtre de suivi
+//	notium-bg cle-ssh                                   crée et affiche la clé SSH de Notium BG
 //	notium-bg -version
 //
 // Construite avec -ldflags "-X main.edition=dev", la même commande devient
@@ -42,13 +43,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return listTasks(args[1:], stdout, stderr)
 		case "fenetre":
 			return runWindow(args[1:], stdout, stderr)
+		case "cle-ssh":
+			return createKey(args[1:], stdout, stderr)
 		}
 	}
 	cmd := current().Command
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() {
-		fmt.Fprintf(stderr, "usage : %[1]s run -repo <adresse> | %[1]s taches | %[1]s fenetre | %[1]s -version\n", cmd)
+		fmt.Fprintf(stderr, "usage : %[1]s run -repo <adresse> | %[1]s taches | %[1]s fenetre | %[1]s cle-ssh | %[1]s -version\n", cmd)
 		flags.PrintDefaults()
 	}
 	showVersion := flags.Bool("version", false, "affiche la version et s'arrête")
