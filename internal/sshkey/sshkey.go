@@ -23,7 +23,6 @@ import (
 const (
 	hostsName  = "known_hosts"
 	configName = "config"
-	comment    = "notium-bg"
 	algorithm  = "ssh-ed25519"
 	pemType    = "OPENSSH PRIVATE KEY"
 	magic      = "openssh-key-v1\x00"
@@ -49,10 +48,10 @@ type Key struct {
 }
 
 // DefaultPath est la clé de la commande [command] (notium-bg ou
-// notium-bg-dev) : ~/.ssh/id_ed25519_notium-bg.
+// notium-bg-dev) : ~/.ssh/notium_bg ou ~/.ssh/notium_bg_dev.
 func DefaultPath(command string) (string, error) {
 	home, err := os.UserHomeDir()
-	return filepath.Join(home, ".ssh", "id_ed25519_"+command), err
+	return filepath.Join(home, ".ssh", strings.ReplaceAll(command, "-", "_")), err
 }
 
 // Ensure crée la clé si elle n'existe pas, puis écrit la configuration de
@@ -68,7 +67,7 @@ func (k Key) Ensure() error {
 		if err != nil {
 			return err
 		}
-		if err := atomicfile.Write(k.Path, marshal(public, private), 0o600); err != nil {
+		if err := atomicfile.Write(k.Path, marshal(public, private, filepath.Base(k.Path)), 0o600); err != nil {
 			return err
 		}
 	} else if err != nil {
@@ -168,7 +167,7 @@ func (k Key) read() (string, error) {
 	if name, _, ok = cutString(public); !ok {
 		return "", unreadable
 	}
-	return name + " " + base64.StdEncoding.EncodeToString([]byte(public)) + " " + comment, nil
+	return name + " " + base64.StdEncoding.EncodeToString([]byte(public)) + " " + filepath.Base(k.Path), nil
 }
 
 // cutString lit une chaîne précédée de sa longueur, l'inverse de
@@ -190,7 +189,7 @@ func publicBlob(public ed25519.PublicKey) []byte {
 
 // marshal écrit la clé au format « openssh-key-v1 » d'OpenSSH (fichier
 // PROTOCOL.key de ses sources), sans chiffrement.
-func marshal(public ed25519.PublicKey, private ed25519.PrivateKey) []byte {
+func marshal(public ed25519.PublicKey, private ed25519.PrivateKey, comment string) []byte {
 	var check [4]byte
 	rand.Read(check[:]) // Ne rend jamais d'erreur.
 	secret := append(check[:], check[:]...)

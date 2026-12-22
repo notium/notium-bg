@@ -89,8 +89,8 @@ Type: filesandordirs; Name: "{app}\git"
 Type: dirifempty; Name: "{app}"
 ; Clé SSH de Notium BG (sshkey.DefaultPath) et sa configuration, retirées avec
 ; lui ; les autres clés restent. Une mise à jour ne passe pas par ici.
-Type: files; Name: "{%USERPROFILE}\.ssh\id_ed25519_notium-bg"
-Type: files; Name: "{%USERPROFILE}\.ssh\id_ed25519_notium-bg.pub"
+Type: files; Name: "{%USERPROFILE}\.ssh\notium_bg"
+Type: files; Name: "{%USERPROFILE}\.ssh\notium_bg.pub"
 Type: filesandordirs; Name: "{localappdata}\notium-bg\ssh"
 
 [Code]

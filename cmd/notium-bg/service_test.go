@@ -147,7 +147,7 @@ func TestCreateKeyPrintsThePublicKey(t *testing.T) {
 	if run([]string{"cle-ssh", "-state", state}, &second, &second); second.String() != first.String() {
 		t.Errorf("clé changée : %s puis %s", first.String(), second.String())
 	}
-	if _, err := os.Stat(filepath.Join(home, ".ssh", "id_ed25519_notium-bg")); err != nil {
+	if _, err := os.Stat(filepath.Join(home, ".ssh", "notium_bg")); err != nil {
 		t.Error(err)
 	}
 	withEdition(t, "dev")

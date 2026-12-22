@@ -11,7 +11,7 @@ import (
 
 func newKey(t *testing.T, folder string) Key {
 	dir := filepath.Join(t.TempDir(), folder)
-	return Key{Path: filepath.Join(dir, ".ssh", "id_ed25519_notium-bg"), Dir: filepath.Join(dir, "etat")}
+	return Key{Path: filepath.Join(dir, ".ssh", "notium_bg"), Dir: filepath.Join(dir, "etat")}
 }
 
 // Demande de Bertrand du 22/12/2026 : le nom de la clé suit une convention, et
@@ -26,7 +26,7 @@ func TestExistingKeyIsReused(t *testing.T) {
 		t.Fatal(err)
 	}
 	public := k.Public()
-	if !strings.HasPrefix(public, "ssh-ed25519 AAAA") || !strings.HasSuffix(public, " notium-bg") {
+	if !strings.HasPrefix(public, "ssh-ed25519 AAAA") || !strings.HasSuffix(public, " notium_bg") {
 		t.Errorf("clé publique %q", public)
 	}
 	if info, _ := os.Stat(k.Path); info.Mode().Perm() != 0o600 && runtime.GOOS != "windows" {
