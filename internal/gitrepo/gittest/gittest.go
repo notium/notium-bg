@@ -13,7 +13,9 @@ import (
 // Git lance git dans [dir] et échoue le test en cas d'erreur.
 func Git(t testing.TB, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command("git", args...)
+	// Comme Notium, le téléphone garde les fins de ligne (Git pour Windows les
+	// convertit d'origine).
+	cmd := exec.Command("git", append([]string{"-c", "core.autocrlf=false"}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(),
 		"GIT_AUTHOR_NAME=Notium", "GIT_AUTHOR_EMAIL=notium@notium.org",

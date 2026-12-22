@@ -21,6 +21,7 @@ import (
 	"github.com/notium/notium-bg/internal/journal"
 	"github.com/notium/notium-bg/internal/runner"
 	"github.com/notium/notium-bg/internal/service"
+	"github.com/notium/notium-bg/internal/sshkey"
 	"github.com/notium/notium-bg/internal/tasks"
 	"github.com/notium/notium-bg/internal/transcribe"
 	"github.com/notium/notium-bg/internal/transcribe/whisper"
@@ -89,12 +90,14 @@ func runService(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, current().Command+" run :", err)
 		return 1
 	}
+	gitrepo.SSHConfig = sshKey(*state).Config()
 	unlock, err := instance.Lock(filepath.Join(*state, lockName))
 	if err != nil {
 		fmt.Fprintln(stderr, current().Command+" run :", err)
 		return 1
 	}
 	defer unlock()
+	lowerPriority()
 
 	j, err := journal.New(filepath.Join(*state, "journal"))
 	if err != nil {
@@ -139,6 +142,39 @@ func runService(args []string, stdout, stderr io.Writer) int {
 		r.Run(ctx, *interval)
 	}
 	j.Info("arrêt", "")
+	return 0
+}
+
+// sshKey est la clé SSH de cette édition ; sa configuration est dans le
+// dossier d'état [state].
+func sshKey(state string) sshkey.Key {
+	path, err := sshkey.DefaultPath(current().Command)
+	if err != nil {
+		return sshkey.Key{} // Pas de dossier personnel : pas de clé.
+	}
+	return sshkey.Key{Path: path, Dir: filepath.Join(state, "ssh")}
+}
+
+// createKey crée la clé SSH de Notium BG, ou réutilise la sienne si elle
+// existe déjà, et affiche la clé publique, à ajouter au compte qui héberge les notes. Le service s'en
+// sert à partir de son démarrage suivant.
+func createKey(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet(current().Command+" cle-ssh", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	state := fs.String("state", env("NOTIUM_BG_STATE", stateDir()), "dossier privé de Notium BG (NOTIUM_BG_STATE)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	key := sshKey(*state)
+	if key.Path == "" {
+		fmt.Fprintln(stderr, current().Command+" cle-ssh : dossier personnel introuvable")
+		return 1
+	}
+	if err := key.Ensure(); err != nil {
+		fmt.Fprintln(stderr, current().Command+" cle-ssh :", err)
+		return 1
+	}
+	fmt.Fprintln(stdout, key.Public())
 	return 0
 }
 

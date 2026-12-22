@@ -4,6 +4,7 @@
 //	notium-bg run -repo <adresse du dépôt des notes>   service de transcription
 //	notium-bg taches                                    état des transcriptions
 //	notium-bg fenetre                                   fenêtre de suivi
+//	notium-bg cle-ssh                                   crée et affiche la clé SSH de Notium BG
 //	notium-bg -version
 //
 // Construite avec -ldflags "-X main.edition=dev", la même commande devient
@@ -29,6 +30,7 @@ import (
 var version = "dev"
 
 func main() {
+	attachConsole()
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
@@ -41,13 +43,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return listTasks(args[1:], stdout, stderr)
 		case "fenetre":
 			return runWindow(args[1:], stdout, stderr)
+		case "cle-ssh":
+			return createKey(args[1:], stdout, stderr)
 		}
 	}
 	cmd := current().Command
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() {
-		fmt.Fprintf(stderr, "usage : %[1]s run -repo <adresse> | %[1]s taches | %[1]s fenetre | %[1]s -version\n", cmd)
+		fmt.Fprintf(stderr, "usage : %[1]s run -repo <adresse> | %[1]s taches | %[1]s fenetre | %[1]s cle-ssh | %[1]s -version\n", cmd)
 		flags.PrintDefaults()
 	}
 	showVersion := flags.Bool("version", false, "affiche la version et s'arrête")
@@ -70,7 +74,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 // stateDir suit la spécification XDG : $XDG_STATE_HOME/notium-bg, sinon
 // ~/.local/state/notium-bg (notium-bg-dev pour Notium BG dev). Il contient
-// le journal, l'état des tâches et le clone du dépôt des notes.
+// le journal, l'état des tâches et le clone du dépôt des notes. Sous Windows,
+// il est dans %LOCALAPPDATA%, comme les réglages et les modèles (baseDir).
 func stateDir() string {
 	return xdgDir("XDG_STATE_HOME", ".local/state", current().Command)
 }
@@ -86,11 +91,11 @@ func xdgDir(variable, fallback, name string) string {
 	if dir := os.Getenv(variable); filepath.IsAbs(dir) {
 		return filepath.Join(dir, name)
 	}
-	home, err := os.UserHomeDir()
+	base, err := baseDir(fallback)
 	if err != nil {
 		return filepath.Join(os.TempDir(), name)
 	}
-	return filepath.Join(home, filepath.FromSlash(fallback), name)
+	return filepath.Join(base, name)
 }
 
 // Fichiers du dossier d'état partagés avec la fenêtre : verrou du service et

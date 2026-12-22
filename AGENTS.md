@@ -9,7 +9,7 @@ Consignes pour tout assistant de code (Qwen Code, Claude Code…) qui travaille 
 
 ## Le projet en bref
 
-Notium BG est un service Linux écrit en Go. Il clone le dépôt Git des notes de [Notium](https://github.com/notium/notium), transcrit en local les notes vocales (whisper.cpp, français ou anglais), puis ajoute le texte en citation dans la note, par un commit. Une fenêtre Fyne montre l'état des transcriptions.
+Notium BG est un service pour Linux et Windows, écrit en Go. Il clone le dépôt Git des notes de [Notium](https://github.com/notium/notium), transcrit en local les notes vocales (whisper.cpp, français ou anglais), puis ajoute le texte en citation dans la note, par un commit. Une fenêtre Fyne montre l'état des transcriptions.
 
 ## Travailler avec Bertrand
 
@@ -77,6 +77,8 @@ go run ./tool/sbom -check
 | Options de la commande, variables `NOTIUM_BG_…` | `cmd/notium-bg/service.go` |
 | Différences entre Notium BG et Notium BG dev | `cmd/notium-bg/edition.go` |
 | Synchronisation hebdomadaire des forks | `tool/forks/` |
+| Construction, installateur et essai sous Windows | `tool/windows/`, `packaging/windows/`, `.github/workflows/windows.yml` |
+| Ce qui change selon le système | `platform_*.go`, `command_*.go`, `lock_*.go`, `busy_*.go` |
 | Installation, et ses tests | `install.sh`, `packaging/install_test.go` |
 
 L'interface graphique reste séparée de la logique, et chaque choix technique (moteur, dépôt Git…) reste derrière une interface Go.
@@ -123,4 +125,6 @@ Ne jamais modifier `vendor/` à la main : la CI vérifie que c'est la copie exac
 - Le format `{{Voice}}` et `.transcript.json` est partagé avec Notium (`lib/core/notes/note_voices.dart`). Un changement ici en demande un là-bas.
 - `install.sh` est lancé par `curl … | bash` depuis `main` : une erreur fusionnée touche aussitôt les installations. Lancer `go test ./packaging` après chaque modification.
 - Tout nom ou dossier ajouté doit être différent pour Notium BG dev (voir `edition.go` et le début de `install.sh`), sauf les modèles, partagés.
+- Sous Windows, un fichier ouvert refuse d'être remplacé : écrire et lire les fichiers partagés avec la fenêtre par `internal/atomicfile`.
+- La première construction pour Windows prend une vingtaine de minutes (`go-gl`, très lent avec mingw-w64) ; les suivantes, quelques secondes.
 - La détection de la parole garde une marge de 300 ms : à 30 ms, le premier mot des phrases disparaissait.

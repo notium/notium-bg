@@ -3,9 +3,11 @@ package gui
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+	_ "time/tzdata" // Windows n'a pas de base des fuseaux horaires.
 
 	"fyne.io/fyne/v2/test"
 
@@ -149,5 +151,48 @@ func TestViewNamesTheServiceOfItsEdition(t *testing.T) {
 	v.Refresh()
 	if v.service.Text != "Service arrêté : systemctl --user start notium-bg-dev" {
 		t.Errorf("service %q", v.service.Text)
+	}
+}
+
+// Sous Windows, sans systemd, la fenêtre propose un bouton « Démarrer » tant
+// que le service est arrêté.
+func TestViewStartsTheServiceWithoutSystemd(t *testing.T) {
+	dir := t.TempDir()
+	paths := Paths{State: filepath.Join(dir, "taches.json"), Lock: filepath.Join(dir, "notium-bg.lock"), Journal: dir, Settings: filepath.Join(dir, "reglages.json"), Status: filepath.Join(dir, "service.json")}
+	v := New(test.NewTempApp(t), paths)
+	test.NewTempWindow(t, v.Content())
+	v.Refresh()
+	if v.start.Visible() {
+		t.Error("bouton « Démarrer » montré avec systemd")
+	}
+
+	started := make(chan struct{})
+	v.Start = func() error { close(started); return nil }
+	v.Refresh()
+	if v.service.Text != "Service arrêté" || !v.start.Visible() {
+		t.Errorf("service %q, bouton visible : %v", v.service.Text, v.start.Visible())
+	}
+	test.Tap(v.start)
+	<-started
+
+	unlock, err := instance.Lock(paths.Lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	v.Refresh()
+	if v.start.Visible() {
+		t.Error("bouton « Démarrer » montré alors que le service tourne")
+	}
+}
+
+func TestFileURL(t *testing.T) {
+	if got := fileURL("/home/moi/journal").String(); got != "file:///home/moi/journal" {
+		t.Error(got)
+	}
+	if runtime.GOOS == "windows" {
+		if got := fileURL(`C:\Users\Zoé\journal`).String(); got != "file:///C:/Users/Zo%C3%A9/journal" {
+			t.Error(got)
+		}
 	}
 }

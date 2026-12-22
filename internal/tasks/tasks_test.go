@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/notium/notium-bg/internal/transcribe"
+	"runtime"
 )
 
 var t0 = time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
@@ -29,7 +30,7 @@ func TestStoreSurvivesARestart(t *testing.T) {
 	if err := s.Put(task, t0.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
+	if info, err := os.Stat(path); err != nil || (info.Mode().Perm() != 0o600 && runtime.GOOS != "windows") { // Windows n'a pas ces droits.
 		t.Fatalf("fichier d'état : %v %v", info, err)
 	}
 

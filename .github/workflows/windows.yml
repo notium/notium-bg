@@ -1,0 +1,154 @@
+# Installateur pour Windows : construit notium-bg.exe sous Linux, puis lance
+# les tests, fabrique l'installateur et l'essaie sur une machine Windows.
+#
+# - Pull request et main : l'installateur reste 14 jours dans les fichiers de
+#   l'exécution (« Artifacts »).
+# - Publication d'une version vX.Y.Z par Bertrand : l'installateur est ajouté à
+#   la release, environ une demi-heure après.
+name: Windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  construire:
+    # Les releases des modèles ne sont pas des versions de Notium BG.
+    if: github.event_name != 'release' || startsWith(github.ref_name, 'v')
+    # Version fixe : les paquets de mingw-w64 en dépendent.
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # Dépôt en empreintes SHA-256 : clone direct, comme dans ci.yml.
+      - name: Checkout
+        run: |
+          git clone --no-checkout --filter=blob:none \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" .
+          git fetch --no-tags origin "$GITHUB_REF"
+          git checkout --detach FETCH_HEAD
+      - name: Version
+        id: version
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = release ]; then
+            version=${GITHUB_REF_NAME#v}
+          else
+            version=$(sed -n 's/^## \([0-9.]*\)$/\1/p' CHANGELOG.md | head -1)-essai.$GITHUB_RUN_NUMBER
+          fi
+          echo "version=$version" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      # La compilation de l'interface graphique pour Windows est très longue :
+      # son résultat est gardé d'une exécution à l'autre.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/go-build
+          key: go-windows-${{ hashFiles('go.sum', 'go.mod') }}-${{ github.run_id }}
+          restore-keys: go-windows-${{ hashFiles('go.sum', 'go.mod') }}-
+      - name: Paquets système
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            g++-mingw-w64-x86-64-posix libvulkan-dev glslc spirv-headers opus-tools
+      - uses: actions/cache@v4
+        with:
+          path: third_party
+          key: deps-windows-${{ hashFiles('tool/deps/deps.lock', 'tool/deps/build.sh', 'tool/deps/mingw.h') }}
+      - name: Bibliothèques C
+        run: |
+          if [ ! -f third_party/windows/install/lib/libnotium_whisper.a ]; then CIBLE=windows tool/deps/build.sh; fi
+      - name: notium-bg.exe et tests
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          tool/windows/build.sh --tests "$VERSION"
+          mkdir dist/windows/essai
+          cp third_party/src/whisper.cpp/models/for-tests-ggml-tiny.bin dist/windows/essai/ggml-tiny.bin
+          opusenc --quiet third_party/src/whisper.cpp/samples/jfk.wav dist/windows/essai/voix.ogg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: construction
+          path: dist/windows
+          retention-days: 1
+
+  installateur:
+    needs: construire
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        shell: bash
+        run: |
+          git clone --no-checkout --filter=blob:none \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" .
+          git fetch --no-tags origin "$GITHUB_REF"
+          git -c core.autocrlf=false checkout --detach FETCH_HEAD
+      - uses: actions/download-artifact@v4
+        with:
+          name: construction
+          path: dist/windows
+      - name: Tests
+        run: tool/windows/tests.ps1
+      # Inno Setup 6 fait partie de l'image de GitHub.
+      - name: Installateur
+        env:
+          VERSION: ${{ needs.construire.outputs.version }}
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=$env:VERSION" packaging\windows\notium-bg.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-Item dist\windows\*-setup.exe
+      # Conservé même si l'essai échoue, pour pouvoir chercher pourquoi.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installateur-windows
+          path: dist/windows/*-setup.exe
+          retention-days: 14
+      - name: Essai de l'installation
+        env:
+          VERSION: ${{ needs.construire.outputs.version }}
+        run: |
+          tool/windows/essai-installation.ps1 -Version $env:VERSION `
+            -Installateur "dist\windows\notium-bg-$env:VERSION-windows-setup.exe" `
+            -Voix dist\windows\essai\voix.ogg -PetitModele dist\windows\essai\ggml-tiny.bin
+
+      - name: Fenêtre de suivi
+        if: ${{ !cancelled() }}
+        run: tool/windows/essai-fenetre.ps1
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: fenetre
+          path: dist/windows/fenetre.png
+          retention-days: 14
+
+  publier:
+    if: github.event_name == 'release'
+    needs: [construire, installateur]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # ajouter l'installateur à la release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installateur-windows
+      - name: Ajouter à la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in *-setup.exe; do sha256sum "$f" > "$f.sha256"; done
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" *-setup.exe *-setup.exe.sha256

@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
 
+	"github.com/notium/notium-bg/internal/gitrepo"
 	"github.com/notium/notium-bg/internal/gui"
 )
 
@@ -33,6 +34,7 @@ func runWindow(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	gitrepo.SSHConfig = sshKey(*state).Config()
 	id := current()
 	// L'identifiant sépare aussi les préférences que Fyne garde pour
 	// l'application.
@@ -47,6 +49,8 @@ func runWindow(args []string, stdout, stderr io.Writer) int {
 		Status:   filepath.Join(*state, statusName),
 	})
 	v.Name, v.Unit = id.Name, id.Command
+	v.PublicKey = sshKey(*state).Public()
+	v.Start = serviceStarter(filepath.Join(*state, lockName), "-state", *state, "-config", *config)
 	v.Window = w
 	w.SetContent(v.Content())
 	w.Resize(fyne.NewSize(720, 520))

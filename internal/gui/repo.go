@@ -3,6 +3,7 @@ package gui
 import (
 	"context"
 	"errors"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -156,9 +157,16 @@ func (v *View) askRepo() {
 	entry := widget.NewEntry()
 	entry.SetPlaceHolder("git@github.com:moi/mes-notes.git")
 	entry.SetText(v.associated)
-	help := widget.NewLabel("Adresse SSH du dépôt, la même que dans Notium. La clé SSH doit servir sans phrase de passe à saisir.")
+	text := "Adresse SSH du dépôt, la même que dans Notium."
+	if v.PublicKey == "" {
+		text += " La clé SSH doit servir sans phrase de passe à saisir."
+	}
+	help := widget.NewLabel(text)
 	help.Wrapping = fyne.TextWrapWord
 	items := []*widget.FormItem{widget.NewFormItem("Adresse", entry), widget.NewFormItem("", help)}
+	if v.PublicKey != "" {
+		items = append(items, widget.NewFormItem("Clé SSH", v.keyContent()))
+	}
 	if v.associated != "" {
 		warn := widget.NewLabel("Le clone et l'état des transcriptions de l'ancien dépôt seront supprimés. Ce qui y a été envoyé reste dans le dépôt.")
 		warn.Wrapping = fyne.TextWrapWord
@@ -173,7 +181,30 @@ func (v *View) askRepo() {
 	d.Show()
 }
 
-func (v *View) associateInBackground(url string) {
+// githubKeysURL est la page de GitHub où ajouter une clé SSH.
+const githubKeysURL = "https://github.com/settings/ssh/new"
+
+// keyContent montre la clé publique de Notium BG et aide à l'ajouter au
+// compte qui héberge les notes.
+func (v *View) keyContent() fyne.CanvasObject {
+	key := widget.NewLabelWithStyle(v.PublicKey, fyne.TextAlignLeading, fyne.TextStyle{Monospace: true})
+	key.Truncation = fyne.TextTruncateEllipsis
+	help := widget.NewLabel("La première fois, copiez cette clé et ajoutez-la à votre compte GitHub, ou à celui qui héberge vos notes.")
+	help.Wrapping = fyne.TextWrapWord
+	var copyKey *widget.Button
+	copyKey = widget.NewButtonWithIcon("Copier la clé", theme.ContentCopyIcon(), func() {
+		v.app.Clipboard().SetContent(v.PublicKey)
+		copyKey.SetText("Clé copiée")
+	})
+	open := widget.NewButtonWithIcon("Ouvrir GitHub", theme.ComputerIcon(), func() {
+		if u, err := url.Parse(githubKeysURL); err == nil {
+			_ = v.app.OpenURL(u)
+		}
+	})
+	return container.NewVBox(key, container.NewHBox(copyKey, open), help)
+}
+
+func (v *View) associateInBackground(address string) {
 	p := v.repo
 	p.associate.Disable()
 	p.dissolve.Disable()
@@ -181,14 +212,18 @@ func (v *View) associateInBackground(url string) {
 	p.busy.Show()
 	p.busy.Start()
 	go func() {
-		err := v.Associate(context.Background(), url)
+		err := v.Associate(context.Background(), address)
 		fyne.Do(func() {
 			p.busy.Stop()
 			p.busy.Hide()
 			p.sync.Show()
 			p.associate.Enable()
 			if err != nil {
-				dialog.ShowError(errors.New("Accès au dépôt impossible : "+err.Error()), v.Window)
+				text := "Accès au dépôt impossible : " + err.Error()
+				if v.PublicKey != "" && keyRefused(err.Error()) {
+					text += "\n\n" + addKeyHint
+				}
+				dialog.ShowError(errors.New(text), v.Window)
 			}
 			v.Refresh()
 		})

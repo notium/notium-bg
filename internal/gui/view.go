@@ -2,11 +2,15 @@ package gui
 
 import (
 	"context"
+	"errors"
 	"net/url"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -34,11 +38,20 @@ type View struct {
 	// le service systemd utilisateur à démarrer ; New les règle pour Notium
 	// BG.
 	Name, Unit string
+	// Start démarre le service quand il est arrêté (Windows). Nil, la fenêtre
+	// indique la commande systemd à lancer.
+	Start func() error
+	// PublicKey est la clé SSH publique réservée à Notium BG, à ajouter au
+	// compte qui héberge les notes ; vide, il utilise celles de
+	// l'utilisateur.
+	PublicKey string
 
 	app     fyne.App
 	paths   Paths
 	loc     *time.Location
 	service *widget.Label
+	// start démarre le service ; caché si Start est nil ou s'il tourne.
+	start   *widget.Button
 	summary *widget.Label
 	// alert dit, bien en vue, que le service échoue et pourquoi.
 	alert *fyne.Container
@@ -79,6 +92,8 @@ func New(app fyne.App, paths Paths) *View {
 	v.service = widget.NewLabel("")
 	v.service.TextStyle = fyne.TextStyle{Bold: true}
 	v.summary = widget.NewLabel("")
+	v.start = widget.NewButtonWithIcon("Démarrer", theme.MediaPlayIcon(), v.startInBackground)
+	v.start.Hide()
 	v.newAlert()
 	v.empty = widget.NewLabel("Les notes vocales enregistrées avec Notium apparaîtront ici.")
 	v.empty.Alignment = fyne.TextAlignCenter
@@ -94,12 +109,45 @@ func New(app fyne.App, paths Paths) *View {
 // Content rend le contenu de la fenêtre.
 func (v *View) Content() fyne.CanvasObject {
 	journal := widget.NewButtonWithIcon("Ouvrir le journal", theme.FolderOpenIcon(), func() {
-		v.app.OpenURL(&url.URL{Scheme: "file", Path: v.paths.Journal})
+		v.app.OpenURL(fileURL(v.paths.Journal))
 	})
-	header := container.NewBorder(nil, nil, nil, journal, container.NewVBox(v.service, v.summary))
+	header := container.NewBorder(nil, nil, nil, container.NewHBox(v.start, journal), container.NewVBox(v.service, v.summary))
 	v.top = container.NewVBox(v.alert, header, widget.NewSeparator(), v.repoContent(), v.calmContent(), widget.NewSeparator())
 	v.root = container.NewBorder(v.top, nil, nil, nil, container.NewStack(v.empty, v.list))
 	return v.root
+}
+
+// fileURL rend l'adresse file:// de [path], avec trois barres sous Windows
+// (file:///C:/…).
+func fileURL(path string) *url.URL {
+	path = filepath.ToSlash(path)
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	return &url.URL{Scheme: "file", Path: path}
+}
+
+// stopped complète « Service arrêté » : la commande qui le démarre, ou rien
+// quand le bouton « Démarrer » est là.
+func (v *View) stopped(text string) string {
+	if v.Start != nil {
+		return text
+	}
+	return text + " : systemctl --user start " + v.Unit
+}
+
+func (v *View) startInBackground() {
+	v.start.Disable()
+	go func() {
+		err := v.Start()
+		fyne.Do(func() {
+			v.start.Enable()
+			if err != nil && v.Window != nil {
+				dialog.ShowError(errors.New("Démarrage du service impossible : "+err.Error()), v.Window)
+			}
+			v.Refresh()
+		})
+	}()
 }
 
 // Refresh relit l'état des tâches et le verrou du service.
@@ -112,14 +160,19 @@ func (v *View) Refresh() {
 		v.service.SetText("Service actif")
 		v.service.Importance = widget.SuccessImportance
 	} else {
-		v.service.SetText("Service arrêté : systemctl --user start " + v.Unit)
+		v.service.SetText(v.stopped("Service arrêté"))
 		v.service.Importance = widget.WarningImportance
+	}
+	if v.Start != nil && !v.running {
+		v.start.Show()
+	} else {
+		v.start.Hide()
 	}
 	v.refreshRepo()
 	if v.failure != "" {
 		v.service.SetText("Service en échec : les notes vocales ne sont plus transcrites")
 		if !v.running {
-			v.service.SetText("Service arrêté après un échec : systemctl --user start " + v.Unit)
+			v.service.SetText(v.stopped("Service arrêté après un échec"))
 		}
 		v.service.Importance = widget.DangerImportance
 	}

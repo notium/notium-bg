@@ -14,12 +14,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/notium/notium-bg/internal/atomicfile"
 )
 
 // Author est l'auteur des commits de Notium BG.
@@ -51,10 +54,12 @@ func Open(ctx context.Context, url, dir string) (*Repo, error) {
 		if _, err := run(ctx, "", "clone", "--quiet", "--origin", "origin", "--", url, tmp); err != nil {
 			return nil, err
 		}
-		if err := os.Rename(tmp, dir); err != nil {
+		if err := atomicfile.Rename(tmp, dir); err != nil {
 			return nil, err
 		}
 	} else if err != nil {
+		return nil, err
+	} else if err := removeStaleLocks(filepath.Join(dir, ".git")); err != nil {
 		return nil, err
 	}
 	r := &Repo{Dir: dir, Remote: "origin"}
@@ -64,6 +69,27 @@ func Open(ctx context.Context, url, dir string) (*Repo, error) {
 	}
 	r.Branch = b
 	return r, nil
+}
+
+// removeStaleLocks retire les verrous (index.lock…) qu'un git arrêté net a
+// laissés dans [gitDir] : ils bloqueraient tous les passages suivants. Sous
+// Windows, la fermeture de la session arrête les programmes sans les
+// prévenir. Aucun git ne travaille ici à cet instant : le clone n'appartient
+// qu'au service, qui est seul (package instance) et lance ses commandes l'une
+// après l'autre.
+func removeStaleLocks(gitDir string) error {
+	return filepath.WalkDir(gitDir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && d.Name() == "objects" {
+			return filepath.SkipDir
+		}
+		if d.Type().IsRegular() && strings.HasSuffix(d.Name(), ".lock") {
+			return os.Remove(p)
+		}
+		return nil
+	})
 }
 
 func (r *Repo) defaultBranch(ctx context.Context) (string, error) {
@@ -200,11 +226,16 @@ func (r *Repo) git(ctx context.Context, args ...string) (string, error) {
 // run lance git sans interaction : ni invite de mot de passe, ni éditeur,
 // ni pager, messages en anglais pour être reconnus.
 func run(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", args...)
+	// Les notes gardent leurs fins de ligne : Git pour Windows les
+	// convertirait en CRLF, puis en LF à l'envoi (CA-BG-3).
+	config := []string{"-c", "core.autocrlf=false", "-c", "core.longpaths=true"}
+	cmd := exec.CommandContext(ctx, gitCommand(), append(config, args...)...)
+	prepare(cmd)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(),
 		"GIT_TERMINAL_PROMPT=0", "GIT_EDITOR=true", "GIT_PAGER=cat", "LC_ALL=C",
-		"GIT_SSH_COMMAND=ssh -o BatchMode=yes")
+		"GCM_INTERACTIVE=never", // Git pour Windows ouvrirait une fenêtre de connexion.
+		"GIT_SSH_COMMAND="+sshCommand())
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out
@@ -226,6 +257,19 @@ func run(ctx context.Context, dir string, args ...string) (string, error) {
 		return text, &Error{Command: sub, Code: code, Output: text, Cause: cause(text)}
 	}
 	return text, nil
+}
+
+// SSHConfig est la configuration de ssh à utiliser (package sshkey), fixée au
+// démarrage ; vide, celle de l'utilisateur.
+var SSHConfig string
+
+// sshCommand est la commande ssh de git, qui la confie à un shell.
+func sshCommand() string {
+	command := "ssh -o BatchMode=yes"
+	if SSHConfig != "" {
+		command += " -F '" + strings.ReplaceAll(filepath.ToSlash(SSHConfig), "'", `'\''`) + "'"
+	}
+	return command
 }
 
 // Check vérifie que le dépôt [url] est joignable sans invite : adresse,

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -89,7 +90,7 @@ func TestFilesAreReservedToTheUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
+	if perm := info.Mode().Perm(); perm != 0o600 && runtime.GOOS != "windows" { // Windows n'a pas ces droits.
 		t.Errorf("droits %v, attendu 0600", perm)
 	}
 }
@@ -104,11 +105,13 @@ func TestCABG9ErrorsNeverNameANote(t *testing.T) {
 	j.Error("décodage", errors.New("ogg: page invalide dans .notium_voice/2026/12/18/20261218_223305_123456.ogg"))
 	j.Error("écriture", fmt.Errorf("rename %q: %w", "Liste de courses.md.tmp", os.ErrExist))
 
+	j.Error("renommage", &os.LinkError{Op: "rename", Old: `C:\notes\Famille\.x.tmp-1`, New: `C:\notes\Famille\x.md`, Err: os.ErrPermission})
+
 	data, err := os.ReadFile(filepath.Join(dir, "2026-12-18.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, leak := range []string{"20261218_223305_123456", "Courses", "Liste de"} {
+	for _, leak := range []string{"Famille", "20261218_223305_123456", "Courses", "Liste de"} {
 		if strings.Contains(string(data), leak) {
 			t.Errorf("le journal contient %q :\n%s", leak, data)
 		}

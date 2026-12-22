@@ -91,7 +91,7 @@ func WriteStatus(path string, s Status) error {
 }
 
 func readJSON(path string, v any) error {
-	data, err := os.ReadFile(path)
+	data, err := atomicfile.Read(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}

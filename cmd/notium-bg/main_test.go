@@ -6,6 +6,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -48,12 +49,17 @@ func TestStartWritesTheJournal(t *testing.T) {
 }
 
 func TestJournalDirFollowsXDG(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", "/srv/etat")
-	if got := defaultJournalDir(); got != "/srv/etat/notium-bg/journal" {
+	dir := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", dir)
+	if got := defaultJournalDir(); got != filepath.Join(dir, "notium-bg", "journal") {
 		t.Errorf("got %q", got)
 	}
 	t.Setenv("XDG_STATE_HOME", "relatif") // Ignoré : XDG exige un chemin absolu.
-	if got := defaultJournalDir(); !strings.HasSuffix(got, ".local/state/notium-bg/journal") {
+	want := filepath.FromSlash(".local/state/notium-bg/journal")
+	if runtime.GOOS == "windows" {
+		want = filepath.Join(os.Getenv("LOCALAPPDATA"), "notium-bg", "journal")
+	}
+	if got := defaultJournalDir(); !strings.HasSuffix(got, want) {
 		t.Errorf("got %q", got)
 	}
 }
@@ -70,9 +76,10 @@ func withEdition(t *testing.T, e string) {
 // BG : autre commande, autre identifiant, autres réglages, autre clone et
 // autre verrou ; seuls les modèles sont partagés.
 func TestDevEditionIsSeparateFromNotiumBG(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", "/etat")
-	t.Setenv("XDG_CONFIG_HOME", "/config")
-	t.Setenv("XDG_DATA_HOME", "/donnees")
+	dir := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "etat"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config"))
+	t.Setenv("XDG_DATA_HOME", filepath.Join(dir, "donnees"))
 	normal := current()
 	normalState, normalSettings, normalModels := stateDir(), settingsPath(), modelsDir()
 
@@ -84,13 +91,13 @@ func TestDevEditionIsSeparateFromNotiumBG(t *testing.T) {
 	if dev.AppID == normal.AppID || bytes.Equal(dev.Icon, normal.Icon) {
 		t.Error("identifiant ou icône partagés avec Notium BG")
 	}
-	if got := stateDir(); got != "/etat/notium-bg-dev" || got == normalState {
+	if got := stateDir(); got != filepath.Join(dir, "etat", "notium-bg-dev") || got == normalState {
 		t.Errorf("dossier d'état %q", got)
 	}
-	if got := settingsPath(); got != "/config/notium-bg-dev/reglages.json" || got == normalSettings {
+	if got := settingsPath(); got != filepath.Join(dir, "config", "notium-bg-dev", "reglages.json") || got == normalSettings {
 		t.Errorf("réglages %q", got)
 	}
-	if got := modelsDir(); got != "/donnees/notium-bg/models" || got != normalModels {
+	if got := modelsDir(); got != filepath.Join(dir, "donnees", "notium-bg", "models") || got != normalModels {
 		t.Errorf("modèles %q, attendus partagés avec %q", got, normalModels)
 	}
 
