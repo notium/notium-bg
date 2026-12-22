@@ -17,7 +17,7 @@ func runWindow(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet(current().Command+" fenetre", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	state := fs.String("state", env("NOTIUM_BG_STATE", stateDir()), "dossier privé de Notium BG (NOTIUM_BG_STATE)")
-	config := fs.String("config", env("NOTIUM_BG_CONFIG", settingsPath()), "réglages : dépôt associé (NOTIUM_BG_CONFIG)")
+	config := fs.String("config", env("NOTIUM_BG_CONFIG", settingsPath()), "réglages : dépôt associé, délai sans modification (NOTIUM_BG_CONFIG)")
 	every := fs.Duration("refresh", 2*time.Second, "délai entre deux lectures de l'état")
 	if err := fs.Parse(args); err != nil {
 		return 2

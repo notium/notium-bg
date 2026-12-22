@@ -59,7 +59,7 @@ func runService(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet(current().Command+" run", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	repoURL := fs.String("repo", env("NOTIUM_BG_REPO", ""), "adresse du dépôt des notes, à la place de celle réglée dans la fenêtre (NOTIUM_BG_REPO)")
-	config := fs.String("config", env("NOTIUM_BG_CONFIG", settingsPath()), "réglages écrits par la fenêtre : dépôt associé (NOTIUM_BG_CONFIG)")
+	config := fs.String("config", env("NOTIUM_BG_CONFIG", settingsPath()), "réglages écrits par la fenêtre : dépôt associé, délai sans modification (NOTIUM_BG_CONFIG)")
 	state := fs.String("state", env("NOTIUM_BG_STATE", stateDir()), "dossier privé : clone, état des tâches, journal (NOTIUM_BG_STATE)")
 	models := modelsDir()
 	model := fs.String("model", env("NOTIUM_BG_MODEL", filepath.Join(models, "ggml-large-v3.bin")), "modèle Whisper, format ggml (NOTIUM_BG_MODEL)")
@@ -67,12 +67,12 @@ func runService(args []string, stdout, stderr io.Writer) int {
 	gpu := fs.Bool("gpu", envBool("NOTIUM_BG_GPU", true), "utiliser la carte graphique si le moteur la prend en charge (NOTIUM_BG_GPU)")
 	threads := fs.Int("threads", envInt("NOTIUM_BG_THREADS", max(1, runtime.NumCPU()/2)), "fils de calcul ; par défaut la moitié des cœurs, pour laisser le poste réactif (NOTIUM_BG_THREADS)")
 	interval := fs.Duration("interval", envDuration("NOTIUM_BG_INTERVAL", time.Minute), "délai entre deux passages (NOTIUM_BG_INTERVAL)")
-	calm := fs.Duration("calm", envDuration("NOTIUM_BG_CALM", service.DefaultCalm), "délai sans modification avant d'écrire dans une note (NOTIUM_BG_CALM)")
+	calm := fs.Duration("calm", envDuration("NOTIUM_BG_CALM", 0), "délai sans modification avant d'écrire dans une note, à la place de celui réglé dans la fenêtre (NOTIUM_BG_CALM)")
 	once := fs.Bool("once", false, "un seul passage, puis s'arrête")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if *calm < time.Minute {
+	if *calm != 0 && *calm < time.Minute { // 0 : le délai réglé dans la fenêtre.
 		fmt.Fprintln(stderr, current().Command+" run : -calm doit valoir au moins 1m")
 		return 2
 	}

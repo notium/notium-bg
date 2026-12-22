@@ -21,8 +21,8 @@ type Paths struct {
 	State   string // état des tâches (taches.json)
 	Lock    string // verrou du service
 	Journal string // dossier du journal
-	// Settings est le fichier des réglages (dépôt associé), écrit par la
-	// fenêtre et lu par le service.
+	// Settings est le fichier des réglages (dépôt associé, délai sans
+	// modification), écrit par la fenêtre et lu par le service.
 	Settings string
 	// Status est l'état du service (synchronisation), écrit par le service.
 	Status string
@@ -50,6 +50,7 @@ type View struct {
 	empty     *widget.Label
 	rows      []Row
 	repo      *repoPanel
+	calm      *calmPanel
 	// associated est le dépôt des réglages, running l'état du service, au
 	// dernier rafraîchissement.
 	associated string
@@ -60,6 +61,9 @@ type View struct {
 	failure string
 	// check vérifie l'accès à un dépôt ; remplacée dans les tests.
 	check func(ctx context.Context, url string) error
+	// confirmCalm demande de confirmer le délai d'une minute ; remplacée
+	// dans les tests.
+	confirmCalm func(done func(ok bool))
 	// Window porte les boîtes de dialogue ; sans elle, pas de dialogue.
 	Window fyne.Window
 	// Err est la dernière erreur de lecture, affichée dans l'en-tête.
@@ -70,6 +74,8 @@ type View struct {
 func New(app fyne.App, paths Paths) *View {
 	v := &View{Name: "Notium BG", Unit: "notium-bg", app: app, paths: paths, loc: time.Local, check: gitrepo.Check}
 	v.newRepoPanel()
+	v.newCalmPanel()
+	v.confirmCalm = v.askCalm
 	v.service = widget.NewLabel("")
 	v.service.TextStyle = fyne.TextStyle{Bold: true}
 	v.summary = widget.NewLabel("")
@@ -91,7 +97,7 @@ func (v *View) Content() fyne.CanvasObject {
 		v.app.OpenURL(&url.URL{Scheme: "file", Path: v.paths.Journal})
 	})
 	header := container.NewBorder(nil, nil, nil, journal, container.NewVBox(v.service, v.summary))
-	v.top = container.NewVBox(v.alert, header, widget.NewSeparator(), v.repoContent(), widget.NewSeparator())
+	v.top = container.NewVBox(v.alert, header, widget.NewSeparator(), v.repoContent(), v.calmContent(), widget.NewSeparator())
 	v.root = container.NewBorder(v.top, nil, nil, nil, container.NewStack(v.empty, v.list))
 	return v.root
 }

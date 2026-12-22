@@ -34,3 +34,15 @@ func TestStatusRoundTrip(t *testing.T) {
 		t.Errorf("relu %+v, %v", s, err)
 	}
 }
+
+// Demande de Bertrand du 22/12/2026 (CA-BG-4) : 1, 5 ou 10 minutes ; tout
+// autre contenu du fichier vaut 10 minutes, le délai le plus prudent.
+func TestCABG4Calm(t *testing.T) {
+	for minutes, want := range map[int]time.Duration{
+		0: 10 * time.Minute, 1: time.Minute, 5: 5 * time.Minute, 10: 10 * time.Minute, -1: 10 * time.Minute, 3: 10 * time.Minute,
+	} {
+		if got := (Settings{CalmMinutes: minutes}).Calm(); got != want {
+			t.Errorf("%d : %v, attendu %v", minutes, got, want)
+		}
+	}
+}

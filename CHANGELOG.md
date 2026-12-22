@@ -1,5 +1,22 @@
 # Notes de version
 
+## 0.4.0
+
+Version mineure : le délai avant transcription se règle dans la fenêtre de suivi.
+
+### Mise à jour
+
+Relancer la commande d'installation : elle prend la dernière version publiée et garde les réglages, les modèles et l'état des transcriptions.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/notium/notium-bg/main/install.sh | bash
+```
+
+### Changements
+
+- **Délai avant transcription.** La fenêtre propose le temps pendant lequel une note doit rester sans modification avant que Notium BG y écrive : 1 minute, 5 minutes ou 10 minutes (par défaut, comme avant). Le choix d'une minute demande une confirmation, car il augmente le risque de conflit avec une note en cours de modification. Le nouveau délai vaut dès le passage suivant, sans redémarrer le service, et il est gardé quand on change de dépôt.
+- `NOTIUM_BG_CALM` (réglages avancés) reste prioritaire : la fenêtre affiche alors le délai imposé et bloque le choix.
+
 ## 0.3.0
 
 Version mineure : Notium BG dev, une seconde édition qui tourne à côté de Notium BG sur un autre dépôt des notes, et l'installation sous Linux Mint.
