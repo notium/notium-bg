@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/notium/notium-bg/internal/gitrepo/gittest"
+	"github.com/notium/notium-bg/internal/settings"
 )
 
 func TestRunOnceWithoutRepositoryPointsToTheWindow(t *testing.T) {
@@ -22,6 +23,38 @@ func TestRunOnceWithoutRepositoryPointsToTheWindow(t *testing.T) {
 	args := []string{"run", "-once", "-state", dir, "-config", filepath.Join(dir, "reglages.json"), "-model", model, "-vad-model", ""}
 	if code := run(args, &out, &out); code != 2 || !strings.Contains(out.String(), "notium-bg fenetre") {
 		t.Errorf("code %d : %s", code, out.String())
+	}
+}
+
+// Bug signalé le 22/12/2026 : NOTIUM_BG_REPO fixait un second dépôt, que la
+// fenêtre ne pouvait pas dissocier. Le dépôt n'est plus que dans les
+// réglages : la variable y est reprise une fois, puis ne compte plus.
+func TestBug20261222DissociationWinsOverNotiumBGRepo(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	remote, _ := gittest.NewRemote(t, map[string]string{"Note.md": "rien\n"})
+	t.Setenv("NOTIUM_BG_REPO", remote)
+	dir := t.TempDir()
+	config, model := filepath.Join(dir, "reglages.json"), filepath.Join(dir, "modele.bin")
+	os.WriteFile(model, nil, 0o600)
+	var out bytes.Buffer
+	args := []string{"run", "-once", "-state", dir, "-config", config, "-model", model, "-vad-model", ""}
+	if code := run(args, &out, &out); code != 0 {
+		t.Fatalf("installation existante : code %d : %s", code, out.String())
+	}
+	s, _ := settings.Read(config)
+	if s.Repo != remote {
+		t.Fatalf("dépôt non repris dans les réglages : %q", s.Repo)
+	}
+
+	s.Repo = "" // ce que fait « Dissocier »
+	if err := settings.Write(config, s); err != nil {
+		t.Fatal(err)
+	}
+	if code := run(args, &out, &out); code != 2 {
+		t.Errorf("après dissociation : code %d : %s", code, out.String())
+	}
+	if _, err := os.Stat(filepath.Join(dir, "depot")); err == nil {
+		t.Error("clone gardé après dissociation")
 	}
 }
 
@@ -44,7 +77,11 @@ func TestRunOnceEndToEnd(t *testing.T) {
 	})
 	state := t.TempDir()
 	var out bytes.Buffer
-	args := []string{"run", "-once", "-repo", remote, "-state", state, "-config", filepath.Join(state, "reglages.json"), "-model", model, "-vad-model", "", "-gpu=false", "-threads", "2"}
+	config := filepath.Join(state, "reglages.json")
+	if err := settings.Write(config, settings.Settings{Repo: remote}); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"run", "-once", "-state", state, "-config", config, "-model", model, "-vad-model", "", "-gpu=false", "-threads", "2"}
 	if code := run(args, &out, &out); code != 0 {
 		t.Fatalf("code %d : %s", code, out.String())
 	}

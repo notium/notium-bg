@@ -165,6 +165,71 @@ func TestDissociationRemovesTheCloneAndTasks(t *testing.T) {
 	}
 }
 
+// blockedEngine transcrit jusqu'à l'annulation, comme un long enregistrement.
+type blockedEngine struct {
+	engine
+	started chan struct{}
+}
+
+func (b blockedEngine) Transcribe(ctx context.Context, _ []float32, _ transcribe.Options) (transcribe.Result, error) {
+	close(b.started)
+	<-ctx.Done()
+	return transcribe.Result{}, ctx.Err()
+}
+
+// Bug signalé le 22/12/2026 : dissocier doit tout arrêter, même pendant une
+// longue transcription, sans attendre le passage suivant et sans rien envoyer.
+func TestBug20261222DissociationStopsTheWorkInProgress(t *testing.T) {
+	e := newEnv(t)
+	remote, phone := gittest.NewRemote(t, notes())
+	started := make(chan struct{})
+	e.runner.cfg.Service.OpenEngine = func() (transcribe.Engine, error) { return blockedEngine{started: started}, nil }
+	e.associate(remote)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- e.runner.Pass(ctx) }()
+	select {
+	case <-started:
+	case <-ctx.Done():
+		t.Fatal("transcription pas commencée")
+	}
+	e.associate("")
+	if err := <-done; !errors.Is(err, ErrNoRepo) {
+		t.Fatalf("passage : %v", err)
+	}
+	if e.cloned() || len(e.store.List()) != 0 || e.status().Repo != "" {
+		t.Errorf("reste après dissociation : clone %v, tâches %v, état %+v", e.cloned(), e.store.List(), e.status())
+	}
+	phone.Pull()
+	if strings.Contains(phone.Read("Note.md"), ">") {
+		t.Error("citation envoyée après la dissociation")
+	}
+}
+
+// Bug signalé le 22/12/2026 : entre deux passages, une dissociation est prise
+// en compte aussitôt.
+func TestBug20261222DissociationDoesNotWaitForTheNextPass(t *testing.T) {
+	e := newEnv(t)
+	remote, _ := gittest.NewRemote(t, map[string]string{"Note.md": "rien\n"})
+	e.associate(remote)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { e.runner.Run(ctx, time.Hour); close(done) }()
+	defer func() { cancel(); <-done }()
+	until := func(what string, ok func() bool) {
+		t.Helper()
+		for end := time.Now().Add(30 * time.Second); !ok(); time.Sleep(50 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal(what)
+			}
+		}
+	}
+	until("dépôt jamais synchronisé", func() bool { return !e.status().Synced.IsZero() })
+	e.associate("")
+	until("dissociation ignorée", func() bool { return e.status().Repo == "" && !e.cloned() })
+}
+
 func TestUnreachableRepositoryIsExplained(t *testing.T) {
 	e := newEnv(t)
 	e.associate(filepath.Join(t.TempDir(), "absent.git"))

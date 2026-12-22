@@ -49,6 +49,13 @@ function ServiceActif {
   $null
 }
 
+# Réglages qui associent le dépôt $depot, comme la fenêtre ; rend leur chemin.
+function Reglages($depot) {
+  $fichier = Join-Path $travail "reglages-$(New-Guid).json"
+  [IO.File]::WriteAllText($fichier, (@{ repo = $depot } | ConvertTo-Json))
+  "`"$fichier`""
+}
+
 Write-Host '== Première installation'
 $debut = Get-Date
 Installer
@@ -95,14 +102,14 @@ Verifier ($null -eq (Get-Command git -ErrorAction SilentlyContinue)) 'pas d''aut
 $etat = Join-Path $travail 'état'
 # Petit modèle sans vrais poids, dans un dossier accentué : ouverture seulement.
 Copy-Item $PetitModele (Join-Path $travail 'modèle.bin')
-$r = Lancer $exe 'run', '-once', '-repo', "`"$distant`"", '-state', "`"$travail\petit`"", '-model', "`"$travail\modèle.bin`"", '-vad-model', '""'
+$r = Lancer $exe 'run', '-once', '-config', (Reglages $distant), '-state', "`"$travail\petit`"", '-model', "`"$travail\modèle.bin`"", '-vad-model', '""'
 Verifier ($r.Code -eq 0) "modèle dans un dossier accentué $($r.Texte)"
 $env:PATH = $chemin
 & $gitTest -C $distant update-ref refs/heads/main (& $gitTest -C $telephone rev-parse HEAD) # efface cet essai
 $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
 
 $debut = Get-Date
-$r = Lancer $exe 'run', '-once', '-repo', "`"$distant`"", '-state', "`"$etat`""
+$r = Lancer $exe 'run', '-once', '-config', (Reglages $distant), '-state', "`"$etat`""
 $duree = ((Get-Date) - $debut).TotalSeconds
 Write-Host ("transcrit en {0:n0} s" -f $duree)
 Verifier ($r.Code -eq 0) "passage réussi $($r.Texte)"
@@ -114,7 +121,7 @@ Write-Host $r.Texte
 Write-Host '== ssh fourni avec Git'
 $ssh = "$env:USERPROFILE\.ssh"
 if (Test-Path "$ssh\known_hosts") { Rename-Item "$ssh\known_hosts" known_hosts.avant }
-$r = Lancer $exe 'run', '-once', '-repo', 'git@github.com:notium/absent.git', '-state', "`"$travail\ssh`""
+$r = Lancer $exe 'run', '-once', '-config', (Reglages 'git@github.com:notium/absent.git'), '-state', "`"$travail\ssh`""
 Verifier ($r.Texte -match 'hôte SSH non reconnu') 'serveur inconnu signalé sans la clé de Notium BG'
 # Avec sa clé, Notium BG connaît GitHub, même sans ~/.ssh/known_hosts.
 $r = Lancer $exe 'cle-ssh', '-state', "`"$travail\ssh`""
@@ -122,7 +129,7 @@ Verifier ($r.Texte.Trim() -eq (Get-Content "$ssh\notium_bg.pub").Trim()) 'clé e
 $officielles = (Invoke-RestMethod https://api.github.com/meta).ssh_keys | ForEach-Object { "github.com $_" } | Sort-Object
 $connues = Get-Content "$travail\ssh\ssh\known_hosts" | Where-Object { $_ } | Sort-Object
 Verifier (($officielles -join "`n") -ceq ($connues -join "`n")) 'clés de serveur de GitHub à jour'
-$r = Lancer $exe 'run', '-once', '-repo', 'git@github.com:notium/absent.git', '-state', "`"$travail\ssh`""
+$r = Lancer $exe 'run', '-once', '-config', (Reglages 'git@github.com:notium/absent.git'), '-state', "`"$travail\ssh`""
 Verifier ($r.Texte -match 'clé SSH refusée') 'GitHub reconnu ; il refuse la clé, inconnue de lui'
 # Vraie connexion avec cette clé, au serveur ssh de cette machine.
 $autorisees = "$env:ProgramData\ssh\administrators_authorized_keys"

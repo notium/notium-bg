@@ -59,7 +59,6 @@ func envInt(name string, fallback int) int {
 func runService(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet(current().Command+" run", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	repoURL := fs.String("repo", env("NOTIUM_BG_REPO", ""), "adresse du dépôt des notes, à la place de celle réglée dans la fenêtre (NOTIUM_BG_REPO)")
 	config := fs.String("config", env("NOTIUM_BG_CONFIG", settingsPath()), "réglages écrits par la fenêtre : dépôt associé, délai sans modification (NOTIUM_BG_CONFIG)")
 	state := fs.String("state", env("NOTIUM_BG_STATE", stateDir()), "dossier privé : clone, état des tâches, journal (NOTIUM_BG_STATE)")
 	models := modelsDir()
@@ -114,9 +113,9 @@ func runService(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, current().Command+" run : état des tâches :", err)
 		return 1
 	}
+	importLegacyRepo(*config, j)
 	r := runner.New(runner.Config{
 		Settings: *config,
-		Override: *repoURL,
 		Clone:    filepath.Join(*state, "depot"),
 		Status:   filepath.Join(*state, statusName),
 		Store:    store,
@@ -131,7 +130,7 @@ func runService(args []string, stdout, stderr io.Writer) int {
 	if *once {
 		if err := r.Pass(ctx); err != nil && ctx.Err() == nil {
 			if errors.Is(err, runner.ErrNoRepo) {
-				fmt.Fprintln(stderr, current().Command+" run : associez un dépôt depuis la fenêtre ("+current().Command+" fenetre), ou indiquez-le avec -repo")
+				fmt.Fprintln(stderr, current().Command+" run : associez un dépôt depuis la fenêtre ("+current().Command+" fenetre)")
 				return 2
 			}
 			j.Error("passage", err)

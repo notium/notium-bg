@@ -2,11 +2,13 @@
 // service :
 //
 //   - les réglages (le dépôt des notes associé, le délai sans modification),
-//     écrits par la fenêtre et lus par le service à chaque passage ;
+//     écrits par la fenêtre et lus par le service à chaque passage : c'est le
+//     seul endroit où le dépôt est enregistré ;
 //   - l'état du service (dernière synchronisation, erreur d'accès), écrit par
 //     le service et lu par la fenêtre.
 //
-// Chaque fichier n'a qu'un seul auteur ; les écritures sont atomiques.
+// Chaque fichier n'a qu'un seul auteur, sauf pour [ImportRepo], au démarrage
+// du service ; les écritures sont atomiques.
 package settings
 
 import (
@@ -23,8 +25,9 @@ import (
 // Settings sont les réglages modifiables depuis la fenêtre.
 type Settings struct {
 	// Repo est l'adresse du dépôt des notes, la même que dans Notium ; vide,
-	// aucun dépôt n'est associé.
-	Repo string `json:"repo,omitempty"`
+	// aucun dépôt n'est associé. Toujours écrit, même vide : voir
+	// [ImportRepo].
+	Repo string `json:"repo"`
 	// CalmMinutes est le délai sans modification, en minutes, avant d'écrire
 	// dans une note : l'une des valeurs de [CalmChoices]. Se lit par
 	// [Settings.Calm].
@@ -58,6 +61,27 @@ func Read(path string) (Settings, error) {
 func Write(path string, s Settings) error {
 	s.Repo = strings.TrimSpace(s.Repo)
 	return writeJSON(path, s)
+}
+
+// ImportRepo enregistre le dépôt [repo] dans les réglages [path] s'ils n'ont
+// encore jamais dit quel dépôt suivre, et dit s'il l'a fait. Un dépôt associé
+// ou dissocié depuis la fenêtre n'est jamais remplacé.
+func ImportRepo(path, repo string) (bool, error) {
+	if strings.TrimSpace(repo) == "" {
+		return false, nil
+	}
+	var known struct {
+		Repo *string `json:"repo"`
+	}
+	if err := readJSON(path, &known); err != nil || known.Repo != nil {
+		return false, err
+	}
+	s, err := Read(path)
+	if err != nil {
+		return false, err
+	}
+	s.Repo = repo
+	return true, Write(path, s)
 }
 
 // Status est l'état du service, vu par la fenêtre.
