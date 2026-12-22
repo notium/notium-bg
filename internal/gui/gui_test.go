@@ -12,6 +12,8 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"github.com/notium/notium-bg/internal/instance"
+	"github.com/notium/notium-bg/internal/repos"
+	"github.com/notium/notium-bg/internal/settings"
 	"github.com/notium/notium-bg/internal/tasks"
 )
 
@@ -37,7 +39,7 @@ func sample() []tasks.Task {
 }
 
 func TestRowsOrderAndText(t *testing.T) {
-	rows := Rows(sample(), paris)
+	rows := Rows([]RepoTasks{{State: "taches.json", Tasks: sample()}}, paris)
 	var titles []string
 	for _, r := range rows {
 		titles = append(titles, r.Title)
@@ -88,8 +90,12 @@ func TestRecordedAtAndDuration(t *testing.T) {
 func TestViewShowsTasksAndRequestsRetry(t *testing.T) {
 	test.NewTempApp(t)
 	dir := t.TempDir()
-	paths := Paths{State: filepath.Join(dir, "taches.json"), Lock: filepath.Join(dir, "notium-bg.lock"), Journal: dir, Settings: filepath.Join(dir, "reglages.json"), Status: filepath.Join(dir, "service.json")}
-	store, err := tasks.Open(paths.State)
+	paths := Paths{State: dir, Lock: filepath.Join(dir, "notium-bg.lock"), Journal: dir, Settings: filepath.Join(dir, "reglages.json")}
+	if err := settings.Write(paths.Settings, settings.Settings{Repos: []string{testRepo}}); err != nil {
+		t.Fatal(err)
+	}
+	repo := repos.DirOf(dir, testRepo)
+	store, err := tasks.Open(repo.Tasks())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,8 +123,8 @@ func TestViewShowsTasksAndRequestsRetry(t *testing.T) {
 		t.Errorf("service %q", v.service.Text)
 	}
 
-	v.Retry("00000003")
-	if _, err := os.Stat(filepath.Join(dir, "relancer", "00000003")); err != nil {
+	v.Retry(v.Rows()[2])
+	if _, err := os.Stat(filepath.Join(string(repo), "relancer", "00000003")); err != nil {
 		t.Errorf("demande de relance absente : %v", err)
 	}
 	if err := store.ApplyRetries(time.Now()); err != nil {
@@ -132,7 +138,7 @@ func TestViewShowsTasksAndRequestsRetry(t *testing.T) {
 func TestViewWithoutTasks(t *testing.T) {
 	test.NewTempApp(t)
 	dir := t.TempDir()
-	v := New(test.NewTempApp(t), Paths{State: filepath.Join(dir, "taches.json"), Lock: filepath.Join(dir, "l"), Journal: dir})
+	v := New(test.NewTempApp(t), Paths{State: dir, Lock: filepath.Join(dir, "l"), Journal: dir})
 	test.NewTempWindow(t, v.Content())
 	v.Refresh()
 	if v.empty.Hidden || !strings.HasPrefix(v.summary.Text, "Aucune") {
@@ -144,7 +150,7 @@ func TestViewWithoutTasks(t *testing.T) {
 // Notium BG (demande de Bertrand du 19/12/2026).
 func TestViewNamesTheServiceOfItsEdition(t *testing.T) {
 	dir := t.TempDir()
-	paths := Paths{State: filepath.Join(dir, "taches.json"), Lock: filepath.Join(dir, "notium-bg-dev.lock"), Journal: dir, Settings: filepath.Join(dir, "reglages.json"), Status: filepath.Join(dir, "service.json")}
+	paths := Paths{State: dir, Lock: filepath.Join(dir, "notium-bg-dev.lock"), Journal: dir, Settings: filepath.Join(dir, "reglages.json")}
 	v := New(test.NewTempApp(t), paths)
 	v.Name, v.Unit = "Notium BG dev", "notium-bg-dev"
 	test.NewTempWindow(t, v.Content())
@@ -158,7 +164,7 @@ func TestViewNamesTheServiceOfItsEdition(t *testing.T) {
 // que le service est arrêté.
 func TestViewStartsTheServiceWithoutSystemd(t *testing.T) {
 	dir := t.TempDir()
-	paths := Paths{State: filepath.Join(dir, "taches.json"), Lock: filepath.Join(dir, "notium-bg.lock"), Journal: dir, Settings: filepath.Join(dir, "reglages.json"), Status: filepath.Join(dir, "service.json")}
+	paths := Paths{State: dir, Lock: filepath.Join(dir, "notium-bg.lock"), Journal: dir, Settings: filepath.Join(dir, "reglages.json")}
 	v := New(test.NewTempApp(t), paths)
 	test.NewTempWindow(t, v.Content())
 	v.Refresh()
@@ -194,5 +200,21 @@ func TestFileURL(t *testing.T) {
 		if got := fileURL(`C:\Users\Zoé\journal`).String(); got != "file:///C:/Users/Zo%C3%A9/journal" {
 			t.Error(got)
 		}
+	}
+}
+
+// Plusieurs dépôts (demande de Bertrand du 22/12/2026) : les notes vocales
+// sont dans une seule liste, chacune avec le nom de son dépôt, et la relance
+// ne vise que le bon dépôt même si les deux ont la même tâche.
+func TestRowsNameTheirRepository(t *testing.T) {
+	rows := Rows([]RepoTasks{{Name: "notes", State: "a", Tasks: sample()}, {Name: "travail", State: "b", Tasks: sample()}}, paris)
+	if len(rows) != 8 || rows[0].Status != tasks.Running || rows[1].Status != tasks.Running {
+		t.Fatalf("lignes %+v", rows)
+	}
+	if !strings.HasPrefix(rows[0].Detail, "notes · Enregistrée le") || !strings.HasPrefix(rows[1].Detail, "travail · Enregistrée le") {
+		t.Errorf("%q, %q", rows[0].Detail, rows[1].Detail)
+	}
+	if rows[0].TaskFile != "a" || rows[1].TaskFile != "b" {
+		t.Errorf("fichiers %q, %q", rows[0].TaskFile, rows[1].TaskFile)
 	}
 }

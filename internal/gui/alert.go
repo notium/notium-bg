@@ -3,6 +3,7 @@ package gui
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,11 +36,12 @@ func withAlpha(c color.Color, a uint8) color.Color {
 	return color.NRGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: a}
 }
 
-// refreshAlert montre le bandeau si le dernier passage du service a échoué.
+// refreshAlert montre le bandeau si le dernier passage a échoué pour un
+// dépôt associé.
 func (v *View) refreshAlert() {
 	text := ""
-	if v.failure != "" {
-		text = AlertText(v.status, v.failure, v.loc, v.PublicKey != "")
+	if len(v.failures) > 0 {
+		text = AlertText(v.failures, v.loc, v.PublicKey != "")
 	}
 	if text == v.alertText.Text {
 		return
@@ -66,21 +68,42 @@ func (v *View) Alert() string {
 	return v.alertText.Text
 }
 
-// AlertText écrit le bandeau pour l'erreur [failure] du dernier passage de
-// [s] : ce qui a échoué, depuis quand, et quoi faire. [ownKey] dit si Notium
-// BG a sa propre clé SSH.
-func AlertText(s settings.Status, failure string, loc *time.Location, ownKey bool) string {
-	text := "Le dernier passage du service a échoué " + Ago(s.Checked, loc) + " : " + failure
-	if s.Failures > 1 && !s.FailingSince.IsZero() {
-		text += fmt.Sprintf("\n%d passages en échec à la suite, depuis %s.", s.Failures, strings.TrimPrefix(Ago(s.FailingSince, loc), "à "))
-	}
-	if h := hint(failure, ownKey); h != "" {
-		text += "\n" + h
-	}
-	return text + "\nLe service réessaie à chaque passage ; le bandeau disparaît dès qu'un passage réussit."
+// Failure est un dépôt associé dont le dernier passage a échoué.
+type Failure struct {
+	// Name est le nom du dépôt à montrer ; vide s'il n'y en a qu'un d'associé.
+	Name string
+	settings.Status
 }
 
-const addKeyHint = "Ajoutez la clé SSH de Notium BG au compte qui héberge vos notes : elle est montrée quand on associe ou change le dépôt."
+// AlertText écrit le bandeau pour les dépôts en échec [failures] : ce qui a
+// échoué, depuis quand, et quoi faire. [ownKey] dit si Notium BG a sa propre
+// clé SSH.
+func AlertText(failures []Failure, loc *time.Location, ownKey bool) string {
+	var lines, hints []string
+	for _, f := range failures {
+		text := "Le dernier passage du service a échoué "
+		if f.Name != "" {
+			text = "Dépôt « " + f.Name + " » : le dernier passage a échoué "
+		}
+		text += Ago(f.Checked, loc) + " : " + f.Error
+		if f.Failures > 1 && !f.FailingSince.IsZero() {
+			text += fmt.Sprintf("\n%d passages en échec à la suite, depuis %s.", f.Failures, strings.TrimPrefix(Ago(f.FailingSince, loc), "à "))
+		}
+		lines = append(lines, text)
+		if h := hint(f.Error, ownKey); h != "" && !slices.Contains(hints, h) {
+			hints = append(hints, h)
+		}
+	}
+	end := "Le service réessaie à chaque passage ; le bandeau disparaît dès qu'un passage réussit."
+	if failures[0].Name != "" {
+		end = "Les autres dépôts ne sont pas touchés. Le service réessaie à chaque passage."
+	}
+	return strings.Join(append(append(lines, hints...), end), "\n")
+}
+
+const addKeyHint = "La clé SSH de Notium BG doit avoir accès au dépôt : ajoutez-la au compte qui héberge vos notes. " +
+	"Si elle est déjà sur un autre compte GitHub, invitez ce compte sur le dépôt, avec le droit d'écriture, et acceptez l'invitation. " +
+	"La clé est montrée quand on ajoute un dépôt."
 
 func keyRefused(failure string) bool {
 	return strings.Contains(failure, "(clé SSH refusée") || strings.Contains(failure, "(accès au dépôt refusé")
@@ -98,6 +121,9 @@ func hint(failure string, ownKey bool) string {
 			"phrase de passe, déclarée dans ~/.ssh/config, évite ce problème."
 	case strings.Contains(failure, "(hôte SSH non reconnu"):
 		return "Connectez-vous une fois au serveur avec ssh pour l'ajouter à ~/.ssh/known_hosts."
+	case ownKey && strings.Contains(failure, "(dépôt introuvable"):
+		// GitHub répond « introuvable » pour un dépôt privé que la clé n'ouvre pas.
+		return "Vérifiez l'adresse du dépôt. " + addKeyHint
 	case strings.Contains(failure, "(dépôt introuvable"):
 		return "Vérifiez l'adresse du dépôt, et que la clé SSH y a accès."
 	case strings.Contains(failure, "(serveur injoignable"):

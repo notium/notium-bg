@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"syscall"
 	"text/tabwriter"
 	"time"
@@ -19,8 +20,10 @@ import (
 	"github.com/notium/notium-bg/internal/gitrepo"
 	"github.com/notium/notium-bg/internal/instance"
 	"github.com/notium/notium-bg/internal/journal"
+	"github.com/notium/notium-bg/internal/repos"
 	"github.com/notium/notium-bg/internal/runner"
 	"github.com/notium/notium-bg/internal/service"
+	"github.com/notium/notium-bg/internal/settings"
 	"github.com/notium/notium-bg/internal/sshkey"
 	"github.com/notium/notium-bg/internal/tasks"
 	"github.com/notium/notium-bg/internal/transcribe"
@@ -59,8 +62,8 @@ func envInt(name string, fallback int) int {
 func runService(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet(current().Command+" run", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	config := fs.String("config", env("NOTIUM_BG_CONFIG", settingsPath()), "réglages écrits par la fenêtre : dépôt associé, délai sans modification (NOTIUM_BG_CONFIG)")
-	state := fs.String("state", env("NOTIUM_BG_STATE", stateDir()), "dossier privé : clone, état des tâches, journal (NOTIUM_BG_STATE)")
+	config := fs.String("config", env("NOTIUM_BG_CONFIG", settingsPath()), "réglages écrits par la fenêtre : dépôts associés, délai sans modification (NOTIUM_BG_CONFIG)")
+	state := fs.String("state", env("NOTIUM_BG_STATE", stateDir()), "dossier privé : clones, état des tâches, journal (NOTIUM_BG_STATE)")
 	models := modelsDir()
 	model := fs.String("model", env("NOTIUM_BG_MODEL", filepath.Join(models, "ggml-large-v3.bin")), "modèle Whisper, format ggml (NOTIUM_BG_MODEL)")
 	vad := fs.String("vad-model", env("NOTIUM_BG_VAD_MODEL", filepath.Join(models, "ggml-silero-v6.2.0.bin")), "modèle de détection de la parole (NOTIUM_BG_VAD_MODEL)")
@@ -102,21 +105,14 @@ func runService(args []string, stdout, stderr io.Writer) int {
 	defer stop()
 
 	j.Info("démarrage", "version "+version)
-	store, err := tasks.Open(filepath.Join(*state, "taches.json"))
-	if err != nil {
-		j.Error("état", err)
-		fmt.Fprintln(stderr, current().Command+" run : état des tâches :", err)
-		return 1
-	}
 	importLegacyRepo(*config, j)
 	r := runner.New(runner.Config{
 		Settings: *config,
-		Clone:    filepath.Join(*state, "depot"),
-		Status:   filepath.Join(*state, statusName),
-		Store:    store,
+		State:    *state,
 		Log:      j,
+		RepoLog:  func(name string) service.Logger { return j.ForRepo(name) },
 		Service: service.Config{
-			Log: j, Load: audio.Load,
+			Load: audio.Load,
 			OpenEngine: func() (transcribe.Engine, error) {
 				return whisper.Open(*model, whisper.Config{Threads: *threads, GPU: *gpu, VADModel: *vad})
 			},
@@ -128,7 +124,6 @@ func runService(args []string, stdout, stderr io.Writer) int {
 				fmt.Fprintln(stderr, current().Command+" run : associez un dépôt depuis la fenêtre ("+current().Command+" fenetre)")
 				return 2
 			}
-			j.Error("passage", err)
 			fmt.Fprintln(stderr, current().Command+" run :", describeGitError(err))
 			return 1
 		}
@@ -175,6 +170,13 @@ func createKey(args []string, stdout, stderr io.Writer) int {
 // describeGitError ajoute, pour l'utilisateur seul (jamais au journal), la
 // sortie de git, qui dit souvent pourquoi (clé SSH, adresse…).
 func describeGitError(err error) string {
+	if all, ok := err.(interface{ Unwrap() []error }); ok { // un par dépôt en échec
+		var lines []string
+		for _, err := range all.Unwrap() {
+			lines = append(lines, describeGitError(err))
+		}
+		return strings.Join(lines, "\n")
+	}
 	var ge *gitrepo.Error
 	if errors.As(err, &ge) && ge.Output != "" {
 		return err.Error() + "\n" + ge.Output
@@ -189,23 +191,39 @@ func listTasks(args []string, stdout, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	store, err := tasks.Open(filepath.Join(*state, "taches.json"))
+	dirs, err := repos.Dirs(*state)
 	if err != nil {
 		fmt.Fprintln(stderr, current().Command+" taches :", err)
 		return 1
 	}
+	urls := make([]string, len(dirs)) // connus une fois le premier passage terminé
+	for i, dir := range dirs {
+		s, _ := settings.ReadStatus(dir.Status())
+		urls[i] = s.Repo
+	}
 	w := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(w, "MISE À JOUR\tÉTAT\tDURÉE\tAVANCÉE\tENREGISTREMENT\tRAISON")
-	for _, t := range store.List() {
-		progress := "–"
-		if t.Complete || t.Status == tasks.Done {
-			progress = "100 %"
-		} else if t.Duration > 0 {
-			done := time.Duration(t.Done()) * time.Second / audio.SampleRate
-			progress = fmt.Sprintf("%d %%", int(100*done/t.Duration))
+	fmt.Fprintln(w, "DÉPÔT\tMISE À JOUR\tÉTAT\tDURÉE\tAVANCÉE\tENREGISTREMENT\tRAISON")
+	for i, dir := range dirs {
+		list, err := tasks.Read(dir.Tasks())
+		if err != nil {
+			fmt.Fprintln(stderr, current().Command+" taches :", err)
+			return 1
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", t.Updated.Local().Format("02/01 15:04"), t.Status,
-			t.Duration.Round(time.Second), progress, filepath.Base(t.Voice), t.Reason)
+		name := "–"
+		if urls[i] != "" {
+			name = repos.Name(urls[i], urls)
+		}
+		for _, t := range list {
+			progress := "–"
+			if t.Complete || t.Status == tasks.Done {
+				progress = "100 %"
+			} else if t.Duration > 0 {
+				done := time.Duration(t.Done()) * time.Second / audio.SampleRate
+				progress = fmt.Sprintf("%d %%", int(100*done/t.Duration))
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", name, t.Updated.Local().Format("02/01 15:04"), t.Status,
+				t.Duration.Round(time.Second), progress, filepath.Base(t.Voice), t.Reason)
+		}
 	}
 	w.Flush()
 	return 0

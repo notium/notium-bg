@@ -52,7 +52,7 @@ function ServiceActif {
 # Réglages qui associent le dépôt $depot, comme la fenêtre ; rend leur chemin.
 function Reglages($depot) {
   $fichier = Join-Path $travail "reglages-$(New-Guid).json"
-  [IO.File]::WriteAllText($fichier, (@{ repo = $depot } | ConvertTo-Json))
+  [IO.File]::WriteAllText($fichier, (@{ repos = @($depot) } | ConvertTo-Json))
   "`"$fichier`""
 }
 
@@ -72,7 +72,7 @@ $service = ServiceActif
 Verifier ($null -ne $service) 'service démarré'
 Start-Sleep 3
 Verifier ((Get-Process -Id $service.ProcessId).PriorityClass -eq 'BelowNormal') 'service en priorité basse'
-Verifier (Test-Path "$donnees\service.json") 'état du service écrit'
+Verifier (@(Get-ChildItem "$donnees\journal\*.jsonl").Count -ge 1) 'journal du service écrit'
 $r = Lancer $exe 'run', '-once'
 Verifier ($r.Texte -match 'utilise déjà ce dossier') 'un seul service à la fois'
 

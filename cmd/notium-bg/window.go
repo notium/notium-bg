@@ -24,7 +24,7 @@ func runWindow(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet(current().Command+" fenetre", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	state := fs.String("state", env("NOTIUM_BG_STATE", stateDir()), "dossier privé de Notium BG (NOTIUM_BG_STATE)")
-	config := fs.String("config", env("NOTIUM_BG_CONFIG", settingsPath()), "réglages : dépôt associé, délai sans modification (NOTIUM_BG_CONFIG)")
+	config := fs.String("config", env("NOTIUM_BG_CONFIG", settingsPath()), "réglages : dépôts associés, délai sans modification (NOTIUM_BG_CONFIG)")
 	every := fs.Duration("refresh", 2*time.Second, "délai entre deux lectures de l'état")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -42,18 +42,17 @@ func runWindow(args []string, stdout, stderr io.Writer) int {
 	a.SetIcon(fyne.NewStaticResource("icone.png", id.Icon))
 	w := a.NewWindow(id.Name)
 	v := gui.New(a, gui.Paths{
-		State:    filepath.Join(*state, "taches.json"),
+		State:    *state,
 		Lock:     filepath.Join(*state, lockName),
 		Journal:  filepath.Join(*state, "journal"),
 		Settings: *config,
-		Status:   filepath.Join(*state, statusName),
 	})
 	v.Name, v.Unit = id.Name, id.Command
 	v.PublicKey = sshKey(*state).Public()
 	v.Start = serviceStarter(filepath.Join(*state, lockName), "-state", *state, "-config", *config)
 	v.Window = w
 	w.SetContent(v.Content())
-	w.Resize(fyne.NewSize(720, 520))
+	w.Resize(fyne.NewSize(720, 600))
 	v.Refresh()
 
 	done := make(chan struct{})

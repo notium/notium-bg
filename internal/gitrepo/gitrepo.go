@@ -265,7 +265,9 @@ var SSHConfig string
 
 // sshCommand est la commande ssh de git, qui la confie à un shell.
 func sshCommand() string {
-	command := "ssh -o BatchMode=yes"
+	// Un serveur qui ne répond pas ne doit pas retenir longtemps les autres
+	// dépôts : 15 secondes pour se connecter, une minute de silence ensuite.
+	command := "ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
 	if SSHConfig != "" {
 		command += " -F '" + strings.ReplaceAll(filepath.ToSlash(SSHConfig), "'", `'\''`) + "'"
 	}
