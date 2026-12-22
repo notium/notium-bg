@@ -13,6 +13,12 @@ import (
 	"github.com/notium/notium-bg/internal/gui"
 )
 
+// windowTitle est le titre de la fenêtre : le nom de l'édition et la version
+// installée, « Notium BG – version 0.4.1 ».
+func windowTitle(id identity) string {
+	return id.Name + " – version " + version
+}
+
 func runWindow(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet(current().Command+" fenetre", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -59,7 +65,12 @@ func runWindow(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 	}()
-	w.ShowAndRun()
+	w.Show()
+	// Sous X11, la classe de la fenêtre (WM_CLASS) reprend le titre donné à la
+	// création : la version s'ajoute ensuite, pour que le bureau reconnaisse
+	// la même application d'une version à l'autre.
+	w.SetTitle(windowTitle(id))
+	a.Run()
 	close(done)
 	return 0
 }
