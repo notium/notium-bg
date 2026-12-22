@@ -24,7 +24,7 @@ Une mise à jour garde les réglages, le dépôt associé, les modèles et l'ét
 
 Le script est prévu pour Ubuntu 26.04 LTS et pour Linux Mint 27 (bureau Cinnamon, sur la base d'Ubuntu 26.04) : Linux Mint prend ses paquets chez Ubuntu et démarre lui aussi avec systemd, si bien que l'installation, le service utilisateur et l'entrée du menu sont les mêmes ; sous Cinnamon, la touche Super ouvre le menu, où « Notium BG » se trouve dans Accessoires. Le script affiche le système trouvé et prévient s'il ne s'agit ni d'Ubuntu ni d'un système bâti dessus.
 
-Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v0.4.0` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour retirer la commande, le service et l'entrée du menu (les modèles, réglages et transcriptions restent).
+Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v0.4.1` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour retirer la commande, le service et l'entrée du menu (les modèles, réglages et transcriptions restent).
 
 ## Notium BG dev
 
@@ -81,7 +81,7 @@ go test ./...                 # tous les tests, à lancer avant chaque construct
 go vet ./...                  # analyse statique
 gofmt -l $(git ls-files '*.go' ':!vendor')   # format : aucune sortie attendue
 go run ./tool/sbom -check     # SBOM à jour
-go build -ldflags "-X main.version=0.4.0" ./cmd/notium-bg
+go build -ldflags "-X main.version=0.4.1" ./cmd/notium-bg
 ./notium-bg -version
 ```
 

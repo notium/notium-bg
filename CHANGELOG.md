@@ -1,5 +1,22 @@
 # Notes de version
 
+## 0.4.1
+
+Version corrective : les modèles de transcription ne dépendent plus de Hugging Face.
+
+### Mise à jour
+
+Relancer la commande d'installation : elle prend la dernière version publiée et garde les réglages, les modèles et l'état des transcriptions.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/notium/notium-bg/main/install.sh | bash
+```
+
+### Changements
+
+- **Modèles copiés sous notium.** L'installation et le banc d'essai téléchargent Whisper large-v3 et le modèle de détection de la parole dans la release [`modeles-1`](https://github.com/notium/notium-bg/releases/tag/modeles-1) de ce dépôt. Ce sont les mêmes fichiers, avec les mêmes empreintes SHA-256 ; des modèles déjà installés ne sont pas téléchargés de nouveau.
+- Whisper large-v3 est téléchargé en deux parties, puis réassemblé. Un téléchargement interrompu reprend où il en était.
+
 ## 0.4.0
 
 Version mineure : le délai avant transcription se règle dans la fenêtre de suivi.
