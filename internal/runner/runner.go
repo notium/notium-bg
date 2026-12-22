@@ -31,7 +31,8 @@ type Config struct {
 	Store  *tasks.Store
 	Log    service.Logger
 	// Service prépare le service pour un clone ; [service.Config.Repo] et
-	// [service.Config.Store] y sont fixés par le runner.
+	// [service.Config.Store] y sont fixés par le runner, et
+	// [service.Config.Calm], s'il est nul, vient des réglages.
 	Service service.Config
 	Now     func() time.Time
 }
@@ -73,8 +74,8 @@ func (r *Runner) Run(ctx context.Context, interval time.Duration) {
 // Pass fait un passage sur le dépôt associé.
 func (r *Runner) Pass(ctx context.Context) error {
 	url := r.cfg.Override
+	s, err := settings.Read(r.cfg.Settings)
 	if url == "" {
-		s, err := settings.Read(r.cfg.Settings)
 		if err != nil {
 			return r.report("", fmt.Errorf("réglages illisibles : %w", err))
 		}
@@ -111,6 +112,9 @@ func (r *Runner) Pass(ctx context.Context) error {
 	}
 	cfg := r.cfg.Service
 	cfg.Repo, cfg.Store = repo, r.cfg.Store
+	if cfg.Calm == 0 {
+		cfg.Calm = s.Calm()
+	}
 	err = service.New(cfg).RunOnce(ctx)
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -121,7 +125,7 @@ func (r *Runner) Pass(ctx context.Context) error {
 // report écrit l'état du service et rend [err].
 func (r *Runner) report(url string, err error) error {
 	now := r.cfg.Now()
-	s := settings.Status{Repo: url, Checked: now}
+	s := settings.Status{Repo: url, Checked: now, FixedCalm: r.cfg.Service.Calm}
 	if url == r.last.Repo {
 		s.Synced = r.last.Synced
 	}

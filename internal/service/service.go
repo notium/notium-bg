@@ -33,6 +33,7 @@ import (
 	"github.com/notium/notium-bg/internal/chunk"
 	"github.com/notium/notium-bg/internal/gitrepo"
 	"github.com/notium/notium-bg/internal/journal"
+	"github.com/notium/notium-bg/internal/settings"
 	"github.com/notium/notium-bg/internal/tasks"
 	"github.com/notium/notium-bg/internal/transcribe"
 	"github.com/notium/notium-bg/internal/voicenotes"
@@ -40,7 +41,7 @@ import (
 
 // DefaultCalm est le délai sans modification après lequel une note est
 // calme.
-const DefaultCalm = 10 * time.Minute
+const DefaultCalm = settings.DefaultCalm
 
 // PushAttempts est le nombre d'envois tentés dans un même passage avant de
 // remettre la tâche au passage suivant.
@@ -339,6 +340,14 @@ func (s *Service) apply(ctx context.Context, task *tasks.Task) (sendErr, err err
 	return nil, errors.Join(s.cfg.Store.Put(*task, s.cfg.Now()), s.cfg.Repo.Reset(ctx))
 }
 
+// minutes écrit un délai en minutes : « 1 minute », « 10 minutes ».
+func minutes(d time.Duration) string {
+	if n := int(d.Minutes()); n > 1 {
+		return fmt.Sprintf("%d minutes", n)
+	}
+	return "1 minute"
+}
+
 func (s *Service) wait(task *tasks.Task, reason string) {
 	task.Status, task.Reason = tasks.Waiting, reason
 }
@@ -373,7 +382,7 @@ func (s *Service) commit(ctx context.Context, task *tasks.Task) (done bool, err 
 			return false, err
 		}
 		if now.Sub(changed) < s.cfg.Calm {
-			s.wait(task, fmt.Sprintf("note modifiée il y a moins de %d minutes", int(s.cfg.Calm.Minutes())))
+			s.wait(task, "note modifiée il y a moins de "+minutes(s.cfg.Calm))
 			return true, s.cfg.Store.Put(*task, now)
 		}
 	}

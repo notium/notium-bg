@@ -197,3 +197,38 @@ func TestBug20261219ConsecutiveFailuresAreCounted(t *testing.T) {
 		t.Errorf("après un succès : %+v", s)
 	}
 }
+
+// CA-BG-4 : le délai choisi dans la fenêtre vaut dès le passage suivant, sans
+// redémarrer le service ; -calm ou NOTIUM_BG_CALM le remplace.
+func TestCABG4CalmComesFromTheSettings(t *testing.T) {
+	e := newEnv(t)
+	remote, phone := gittest.NewRemote(t, notes())
+	e.runner.cfg.Service.Now = func() time.Time { return time.Now().Add(3 * time.Minute) }
+	pass := func(minutes int) (quoted bool, reason string) {
+		t.Helper()
+		s := settings.Settings{Repo: remote, CalmMinutes: minutes}
+		if err := settings.Write(filepath.Join(e.dir, "reglages.json"), s); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.runner.Pass(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		phone.Pull()
+		task, _ := e.store.Get(voice)
+		return strings.Contains(phone.Read("Note.md"), "> Bonjour."), task.Reason
+	}
+	if quoted, reason := pass(0); quoted || reason != "note modifiée il y a moins de 10 minutes" {
+		t.Errorf("par défaut : %v, %q", quoted, reason)
+	}
+	if quoted, reason := pass(5); quoted || reason != "note modifiée il y a moins de 5 minutes" {
+		t.Errorf("5 minutes : %v, %q", quoted, reason)
+	}
+	e.runner.cfg.Service.Calm = 4 * time.Minute
+	if quoted, _ := pass(1); quoted || e.status().FixedCalm != 4*time.Minute {
+		t.Errorf("délai imposé : %v, %+v", quoted, e.status())
+	}
+	e.runner.cfg.Service.Calm = 0
+	if quoted, _ := pass(1); !quoted || e.status().FixedCalm != 0 {
+		t.Errorf("1 minute : %v, %+v", quoted, e.status())
+	}
+}

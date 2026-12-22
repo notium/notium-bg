@@ -1,8 +1,8 @@
 // Package settings tient les fichiers partagés par la fenêtre de suivi et le
 // service :
 //
-//   - les réglages (le dépôt des notes associé), écrits par la fenêtre et lus
-//     par le service à chaque passage ;
+//   - les réglages (le dépôt des notes associé, le délai sans modification),
+//     écrits par la fenêtre et lus par le service à chaque passage ;
 //   - l'état du service (dernière synchronisation, erreur d'accès), écrit par
 //     le service et lu par la fenêtre.
 //
@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,6 +25,26 @@ type Settings struct {
 	// Repo est l'adresse du dépôt des notes, la même que dans Notium ; vide,
 	// aucun dépôt n'est associé.
 	Repo string `json:"repo,omitempty"`
+	// CalmMinutes est le délai sans modification, en minutes, avant d'écrire
+	// dans une note : l'une des valeurs de [CalmChoices]. Se lit par
+	// [Settings.Calm].
+	CalmMinutes int `json:"calm_minutes,omitempty"`
+}
+
+// DefaultCalm est le délai sans modification par défaut.
+const DefaultCalm = 10 * time.Minute
+
+// CalmChoices sont les délais proposés dans la fenêtre.
+var CalmChoices = []time.Duration{time.Minute, 5 * time.Minute, DefaultCalm}
+
+// Calm rend le délai sans modification réglé ; absent ou inconnu, c'est
+// [DefaultCalm], le plus prudent.
+func (s Settings) Calm() time.Duration {
+	calm := time.Duration(s.CalmMinutes) * time.Minute
+	if slices.Contains(CalmChoices, calm) {
+		return calm
+	}
+	return DefaultCalm
 }
 
 // Read lit les réglages [path] ; un fichier absent donne des réglages vides.
@@ -52,6 +73,9 @@ type Status struct {
 	// Failures compte les passages en échec à la suite, depuis FailingSince.
 	Failures     int       `json:"failures,omitempty"`
 	FailingSince time.Time `json:"failing_since,omitzero"`
+	// FixedCalm est le délai sans modification imposé au service par -calm
+	// ou NOTIUM_BG_CALM ; nul, celui des réglages s'applique.
+	FixedCalm time.Duration `json:"fixed_calm,omitempty"`
 }
 
 // ReadStatus lit l'état [path] ; un fichier absent donne un état vide.

@@ -2,7 +2,7 @@
 
 Notium BG est le compagnon de bureau de [Notium](https://github.com/notium/notium). Il tourne en tâche de fond sur un poste Linux, se synchronise avec le même dépôt de notes que Notium, et transcrit en texte les notes vocales qui y sont enregistrées, en français ou en anglais. Tout est local : aucun service web.
 
-> Version 0.3 : service de fond et fenêtre de suivi, qui signale les erreurs du service ; édition Notium BG dev ; installation sous Ubuntu ou Linux Mint. Notes de version : [CHANGELOG.md](CHANGELOG.md).
+> Version 0.4 : service de fond et fenêtre de suivi, qui signale les erreurs du service et règle le délai avant transcription ; édition Notium BG dev ; installation sous Ubuntu ou Linux Mint. Notes de version : [CHANGELOG.md](CHANGELOG.md).
 
 ## Installation (Ubuntu ou Linux Mint)
 
@@ -24,7 +24,7 @@ Une mise à jour garde les réglages, le dépôt associé, les modèles et l'ét
 
 Le script est prévu pour Ubuntu 26.04 LTS et pour Linux Mint 27 (bureau Cinnamon, sur la base d'Ubuntu 26.04) : Linux Mint prend ses paquets chez Ubuntu et démarre lui aussi avec systemd, si bien que l'installation, le service utilisateur et l'entrée du menu sont les mêmes ; sous Cinnamon, la touche Super ouvre le menu, où « Notium BG » se trouve dans Accessoires. Le script affiche le système trouvé et prévient s'il ne s'agit ni d'Ubuntu ni d'un système bâti dessus.
 
-Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v0.3.0` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour retirer la commande, le service et l'entrée du menu (les modèles, réglages et transcriptions restent).
+Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v0.4.0` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour retirer la commande, le service et l'entrée du menu (les modèles, réglages et transcriptions restent).
 
 ## Notium BG dev
 
@@ -57,7 +57,7 @@ L'édition se choisit à la construction : `go build -ldflags "-X main.edition=d
 - Il transcrit l'enregistrement en local (whisper.cpp, modèle Whisper large-v3, carte graphique par Vulkan si elle est présente).
 - Il insère le texte en citation juste sous la ligne `{{Voice}}`, écrit `<nom>.transcript.json` à côté de l'audio, et enregistre les deux dans **un seul commit**.
 - Il ne modifie ni ne retire jamais une ligne existante. Une citation corrigée ou effacée par l'utilisateur n'est jamais réécrite.
-- Il n'écrit dans une note que si elle n'a pas changé depuis 10 minutes, et toujours sur la dernière version du service distant. Si l'envoi est refusé parce qu'un autre appareil a envoyé entre-temps, il abandonne son commit et recommence sur la nouvelle version, sans fusion.
+- Il n'écrit dans une note que si elle n'a pas changé depuis 10 minutes (réglable dans la fenêtre : 1, 5 ou 10 minutes), et toujours sur la dernière version du service distant. Si l'envoi est refusé parce qu'un autre appareil a envoyé entre-temps, il abandonne son commit et recommence sur la nouvelle version, sans fusion.
 - La transcription avance par tronçons d'une trentaine de secondes, coupés sur les silences et gardés dans l'état local : après un arrêt, elle reprend au tronçon suivant.
 
 ## Prérequis
@@ -81,7 +81,7 @@ go test ./...                 # tous les tests, à lancer avant chaque construct
 go vet ./...                  # analyse statique
 gofmt -l $(git ls-files '*.go' ':!vendor')   # format : aucune sortie attendue
 go run ./tool/sbom -check     # SBOM à jour
-go build -ldflags "-X main.version=0.3.0" ./cmd/notium-bg
+go build -ldflags "-X main.version=0.4.0" ./cmd/notium-bg
 ./notium-bg -version
 ```
 
@@ -113,7 +113,7 @@ sed "s|^Exec=.*|Exec=$HOME/.local/bin/notium-bg fenetre|" packaging/org.notium.N
 gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor 2>/dev/null; true
 ```
 
-L'icône est le logo de Notium, repris de `logos/linux/` du dépôt `notium` (toutes les tailles, et la version vectorielle), sur un fond violet `#52006f` au lieu du gris de Notium (Notium BG dev : fond bleu `#007791`, la couleur d'accent de Notium). La fenêtre (`notium-bg fenetre`) associe le dépôt des notes : elle vérifie l'accès SSH avant de l'enregistrer dans `~/.config/notium-bg/reglages.json`, et le service le clone à son passage suivant. Changer de dépôt ou le dissocier supprime le clone et l'état des transcriptions de l'ancien dépôt ; ce qui y a été envoyé reste. Elle montre aussi les transcriptions en cours, en attente, en échec et terminées, et pourquoi une tâche attend. Une tâche en échec peut y être relancée. La fermer n'arrête pas le service.
+L'icône est le logo de Notium, repris de `logos/linux/` du dépôt `notium` (toutes les tailles, et la version vectorielle), sur un fond violet `#52006f` au lieu du gris de Notium (Notium BG dev : fond bleu `#007791`, la couleur d'accent de Notium). La fenêtre (`notium-bg fenetre`) associe le dépôt des notes : elle vérifie l'accès SSH avant de l'enregistrer dans `~/.config/notium-bg/reglages.json`, et le service le clone à son passage suivant. Changer de dépôt ou le dissocier supprime le clone et l'état des transcriptions de l'ancien dépôt ; ce qui y a été envoyé reste. Elle règle aussi le délai sans modification avant d'écrire dans une note : 10 minutes par défaut, 5 minutes, ou 1 minute après confirmation, car le risque de conflit avec une note en cours de modification augmente. Le nouveau délai vaut dès le passage suivant ; `NOTIUM_BG_CALM`, s'il est défini, le remplace. Elle montre enfin les transcriptions en cours, en attente, en échec et terminées, et pourquoi une tâche attend. Une tâche en échec peut y être relancée. La fermer n'arrête pas le service.
 
 `notium-bg run -once` fait un seul passage (avec `-repo <adresse>` pour un autre dépôt que celui de la fenêtre) au premier plan, pratique pour un premier essai. `notium-bg taches` affiche l'état des transcriptions (à faire, en cours, en attente d'une note calme, terminée, en échec, abandonnée).
 

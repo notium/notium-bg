@@ -439,3 +439,11 @@ func TestBug20261219PushFailureFailsThePass(t *testing.T) {
 	}
 	e.log.checkPrivate(t)
 }
+
+func TestCABG4WaitReasonIsWellWritten(t *testing.T) {
+	for d, want := range map[time.Duration]string{time.Minute: "1 minute", 5 * time.Minute: "5 minutes"} {
+		if got := minutes(d); got != want {
+			t.Errorf("%v : %q", d, got)
+		}
+	}
+}

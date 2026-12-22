@@ -67,6 +67,7 @@ func (v *View) refreshRepo() {
 	if status.Error != "" && (status.Repo == s.Repo || status.Repo == "" || v.checkedAfterSettings(status)) {
 		v.failure = status.Error
 	}
+	v.refreshCalm(s, status)
 	p.sync.Importance = widget.MediumImportance
 	if s.Repo == "" {
 		p.url.SetText("Aucun dépôt associé")
@@ -126,14 +127,26 @@ func (v *View) Associate(ctx context.Context, url string) error {
 		}
 		return errors.New(gitrepo.Explain(err))
 	}
-	return settings.Write(v.paths.Settings, settings.Settings{Repo: url})
+	return v.saveRepo(url)
 }
 
 // Dissociate retire le dépôt des réglages : au prochain passage, le service
 // supprime son clone et l'état des transcriptions. Les notes et les
-// transcriptions déjà envoyées restent dans le dépôt.
+// transcriptions déjà envoyées restent dans le dépôt, et les autres réglages
+// sont gardés.
 func (v *View) Dissociate() error {
-	return settings.Write(v.paths.Settings, settings.Settings{})
+	return v.saveRepo("")
+}
+
+// saveRepo change le dépôt des réglages et garde les autres ; un fichier
+// illisible est remplacé.
+func (v *View) saveRepo(url string) error {
+	s, err := settings.Read(v.paths.Settings)
+	if err != nil {
+		s = settings.Settings{}
+	}
+	s.Repo = url
+	return settings.Write(v.paths.Settings, s)
 }
 
 func (v *View) askRepo() {
