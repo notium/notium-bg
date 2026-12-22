@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -65,7 +64,7 @@ func (v *View) refreshRepo() {
 	v.associated = s.Repo
 	status, _ := settings.ReadStatus(v.paths.Status)
 	v.status, v.failure = status, ""
-	if status.Error != "" && (status.Repo == s.Repo || status.Repo == "" || v.checkedAfterSettings(status)) {
+	if status.Error != "" && (status.Repo == s.Repo || status.Repo == "") {
 		v.failure = status.Error
 	}
 	v.refreshCalm(s, status)
@@ -74,7 +73,14 @@ func (v *View) refreshRepo() {
 		p.url.SetText("Aucun dépôt associé")
 		p.associate.SetText("Associer un dépôt…")
 		p.dissolve.Disable()
-		p.sync.SetText("Associez le dépôt de vos notes, le même que dans Notium.")
+		switch {
+		case status.Repo == "":
+			p.sync.SetText("Associez le dépôt de vos notes, le même que dans Notium.")
+		case v.running: // Le service n'a pas encore vu la dissociation.
+			p.sync.SetText("Dissociation en cours : le service supprime son clone et l'état des transcriptions.")
+		default:
+			p.sync.SetText("Dissocié. Le clone et l'état des transcriptions seront supprimés au démarrage du service.")
+		}
 	} else {
 		p.url.SetText(s.Repo)
 		p.associate.SetText("Changer…")
@@ -84,19 +90,7 @@ func (v *View) refreshRepo() {
 			p.sync.Importance = widget.DangerImportance
 		}
 	}
-	if status.Repo != "" && status.Repo != s.Repo && status.Error == "" && v.running {
-		p.sync.SetText("Le service suit un autre dépôt, fixé par NOTIUM_BG_REPO : " + status.Repo)
-		p.sync.Importance = widget.WarningImportance
-	}
 	p.sync.Refresh()
-}
-
-// checkedAfterSettings dit si le dernier passage a suivi l'enregistrement
-// des réglages : son état vaut alors pour eux, même pour un dépôt fixé par
-// NOTIUM_BG_REPO.
-func (v *View) checkedAfterSettings(s settings.Status) bool {
-	info, err := os.Stat(v.paths.Settings)
-	return err != nil || s.Checked.After(info.ModTime())
 }
 
 func syncText(repo string, s settings.Status, loc *time.Location) string {
@@ -131,8 +125,9 @@ func (v *View) Associate(ctx context.Context, url string) error {
 	return v.saveRepo(url)
 }
 
-// Dissociate retire le dépôt des réglages : au prochain passage, le service
-// supprime son clone et l'état des transcriptions. Les notes et les
+// Dissociate retire le dépôt des réglages, le seul endroit où il est
+// enregistré : le service arrête aussitôt le travail en cours, puis supprime
+// son clone et l'état des transcriptions. Les notes et les
 // transcriptions déjà envoyées restent dans le dépôt, et les autres réglages
 // sont gardés.
 func (v *View) Dissociate() error {
