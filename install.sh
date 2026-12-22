@@ -61,10 +61,10 @@ Options :
                      dépôt associé et entrée du menu à part, logo bleu ; les
                      deux éditions tournent en même temps. Par défaut, branche
                      main ; les modèles sont partagés avec Notium BG
-  --desinstaller     retire la commande, le service, l'entrée du menu, la clé
-                     SSH de Notium BG (~/.ssh/notium_bg) et les modèles, sauf
-                     si l'autre édition, encore installée, s'en sert ;
-                     garde les réglages et les transcriptions
+  --desinstaller     retire tout : commande, service, entrée du menu, clé SSH
+                     (~/.ssh/notium_bg), réglages, copie locale des notes et
+                     journal ; les modèles aussi, sauf si l'autre édition,
+                     encore installée, s'en sert
   --aide             cette aide
 AIDE
 }
@@ -140,6 +140,12 @@ fi
 # systemd (connexion SSH sans session graphique, conteneur…).
 systemd_ok() { systemctl --user show-environment > /dev/null 2>&1; }
 
+# Le bureau garde un index des icônes et des applications.
+actualiser_menu() {
+  command -v gtk-update-icon-cache > /dev/null && gtk-update-icon-cache -q -f -t "$icons_dir" 2> /dev/null || true
+  command -v update-desktop-database > /dev/null && update-desktop-database -q "$apps_dir" 2> /dev/null || true
+}
+
 desinstaller_tout() {
   etape "Désinstallation de $titre"
   if systemd_ok; then
@@ -147,10 +153,17 @@ desinstaller_tout() {
   fi
   rm -f "$unit_dir/$nom.service" "$bin_dir/$nom" "$apps_dir/$app_id.desktop"
   rm -f "$icons_dir"/*/apps/"$app_id.png" "$icons_dir/scalable/apps/$app_id.svg"
+  actualiser_menu
   rm -f "$cle_ssh" "$cle_ssh.pub"
-  rm -rf "$state_home/$nom/ssh"
+  # Réglages, clone des notes (elles restent dans le dépôt distant), état des
+  # transcriptions, journal, clone d'installation, et ce que Fyne garde pour la
+  # fenêtre.
+  rm -rf "$config_dir" "${state_home:?}/$nom" "$source_geree"
+  rm -rf "${XDG_CONFIG_HOME:-$HOME/.config}/fyne/$app_id" "${XDG_CACHE_HOME:-$HOME/.cache}/fyne/$app_id"
   if systemd_ok; then systemctl --user daemon-reload || true; fi
   info "Commande, service, entrée du menu et clé SSH $cle_ssh retirés."
+  info "Réglages, copie locale des notes, état des transcriptions et journal supprimés."
+  info "Vos notes restent dans le dépôt distant."
   info "Si vous aviez ajouté cette clé à GitHub, retirez-la aussi de votre compte."
   # Les deux éditions partagent les modèles : la dernière retirée les supprime.
   if [ -e "$bin_dir/$autre_nom" ]; then
@@ -159,10 +172,7 @@ desinstaller_tout() {
     rm -rf "$models_dir"
     info "Modèles de transcription supprimés : $models_dir"
   fi
-  info "Gardés, à supprimer à la main si besoin :"
-  info "  clone d'installation : $source_geree"
-  info "  réglages : $config_dir"
-  info "  clone des notes, état des transcriptions, journal : $state_home/$nom"
+  rmdir "$data_home/$nom" "$data_home/notium-bg" 2> /dev/null || true
 }
 
 if [ "$desinstaller" = 1 ]; then
@@ -420,8 +430,7 @@ done
 install -D -m 644 "$fichiers/packaging/icons/$app_id.svg" "$icons_dir/scalable/apps/$app_id.svg"
 sed "s|^Exec=.*|Exec=$bin_dir/$nom fenetre|" "$fichiers/packaging/$app_id.desktop" \
   > "$apps_dir/$app_id.desktop"
-command -v gtk-update-icon-cache > /dev/null && gtk-update-icon-cache -q -f -t "$icons_dir" 2> /dev/null || true
-command -v update-desktop-database > /dev/null && update-desktop-database -q "$apps_dir" 2> /dev/null || true
+actualiser_menu
 info "Entrée du menu : « $titre »"
 
 # Avant le service, qui s'en sert dès son démarrage. Une clé existante est

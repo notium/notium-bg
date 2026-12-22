@@ -156,6 +156,9 @@ Verifier ((Get-Content "$donnees\reglages.json" -Raw) -match '"calm_minutes": 5'
 Verifier ((Get-FileHash "$env:USERPROFILE\.ssh\notium_bg").Hash -eq $cle) 'clé SSH gardée'
 
 Write-Host '== Désinstallation'
+# Comme après l'association d'un dépôt : git y met des fichiers en lecture seule.
+& $gitTest clone -q $distant "$donnees\depot" 2>$null
+Verifier (Test-Path "$donnees\depot\.git\objects") 'clone des notes en place'
 'autre clé' | Set-Content "$env:USERPROFILE\.ssh\id_essai"
 Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', "/LOG=`"$travail\retrait.log`"" -Wait
 foreach ($i in 1..20) { if (Test-Path $app) { Start-Sleep 1 } }
@@ -166,7 +169,8 @@ if (Test-Path $app) {
 Verifier (-not (Test-Path $app)) 'application retirée'
 Verifier (@(Get-Process notium-bg -ErrorAction SilentlyContinue).Count -eq 0) 'service arrêté'
 Verifier ($null -eq (Get-ItemProperty $cleRun).'Notium BG') 'démarrage automatique retiré'
-Verifier (-not (Test-Path "$donnees\models")) 'modèles supprimés'
-Verifier (Test-Path "$donnees\reglages.json") 'réglages gardés'
+if (Test-Path $donnees) { Get-ChildItem $donnees -Recurse -Force | Select-Object -First 30 -ExpandProperty FullName }
+Verifier (-not (Test-Path $donnees)) 'réglages, copie des notes, journal et modèles supprimés'
+Verifier (Test-Path $distant) 'dépôt distant intact'
 Verifier (@(Get-ChildItem "$env:USERPROFILE\.ssh" -Filter '*notium_bg*').Count -eq 0) 'clé SSH de Notium BG supprimée'
 Verifier (Test-Path "$env:USERPROFILE\.ssh\id_essai") 'autres clés gardées'

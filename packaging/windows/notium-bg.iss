@@ -83,14 +83,16 @@ Filename: "{app}\notium-bg.exe"; Parameters: "run"; Flags: nowait
 Filename: "{app}\notium-bg.exe"; Parameters: "fenetre"; Description: "Ouvrir Notium BG pour associer le dépôt des notes"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-; Modèles de transcription (3 Go), téléchargés de nouveau à la réinstallation.
-; Une mise à jour ne passe pas par ici.
-Type: filesandordirs; Name: "{localappdata}\notium-bg\models"
-; Clé SSH de Notium BG (sshkey.DefaultPath) et sa configuration, retirées avec
-; lui ; les autres clés restent. Une mise à jour ne passe pas par ici.
+; Rien ne reste sur le poste ; les notes sont dans le dépôt distant. Une mise à
+; jour ne passe pas par ici.
+; Réglages, clone des notes, état, journal, modèles et configuration de ssh.
+Type: filesandordirs; Name: "{localappdata}\notium-bg"
+; Ce que Fyne garde pour la fenêtre.
+Type: filesandordirs; Name: "{userappdata}\fyne\org.notium.NotiumBG"
+Type: filesandordirs; Name: "{localappdata}\fyne\org.notium.NotiumBG"
+; Clé SSH de Notium BG (sshkey.DefaultPath) ; les autres clés restent.
 Type: files; Name: "{%USERPROFILE}\.ssh\notium_bg"
 Type: files; Name: "{%USERPROFILE}\.ssh\notium_bg.pub"
-Type: filesandordirs; Name: "{localappdata}\notium-bg\ssh"
 
 [Code]
 var

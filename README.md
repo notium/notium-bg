@@ -24,7 +24,7 @@ Une mise à jour garde les réglages, le dépôt associé, les modèles et l'ét
 
 Le script est prévu pour Ubuntu 26.04 LTS et pour Linux Mint 27 (bureau Cinnamon, sur la base d'Ubuntu 26.04) : Linux Mint prend ses paquets chez Ubuntu et démarre lui aussi avec systemd, si bien que l'installation, le service utilisateur et l'entrée du menu sont les mêmes ; sous Cinnamon, la touche Super ouvre le menu, où « Notium BG » se trouve dans Accessoires. Le script affiche le système trouvé et prévient s'il ne s'agit ni d'Ubuntu ni d'un système bâti dessus.
 
-Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v0.4.1` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour retirer la commande, le service, l'entrée du menu, la clé SSH et les modèles de transcription, sauf si l'autre édition (Notium BG ou [Notium BG dev](#notium-bg-dev)) est encore installée et s'en sert (les réglages et transcriptions restent).
+Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v0.4.1` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour tout retirer du poste : commande, service, entrée du menu, clé SSH, réglages, copie locale des notes, état des transcriptions, journal et modèles (sauf si l'autre édition, Notium BG ou [Notium BG dev](#notium-bg-dev), est encore installée et s'en sert). Vos notes restent dans le dépôt distant.
 
 ## Installation (Windows 10 ou 11)
 
@@ -34,7 +34,7 @@ Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options u
 
 Il faut un processeur 64 bits avec les instructions AVX2 (la plupart depuis 2013). La carte graphique sert si son pilote prend en charge Vulkan ; sinon la transcription utilise le processeur, bien plus lentement.
 
-Mise à jour : lancez l'installateur de la nouvelle version ; les réglages, les modèles et l'état des transcriptions sont gardés. Désinstallation : Paramètres → Applications ; sa clé SSH et les modèles de transcription sont supprimés ; les réglages et transcriptions restent dans `%LOCALAPPDATA%\notium-bg`, à supprimer à la main si besoin.
+Mise à jour : lancez l'installateur de la nouvelle version ; les réglages, les modèles et l'état des transcriptions sont gardés. Désinstallation : Paramètres → Applications ; rien ne reste sur le poste (clé SSH, réglages, copie locale des notes, état des transcriptions, journal et modèles sont supprimés) ; vos notes restent dans le dépôt distant.
 
 Différences avec Linux :
 
