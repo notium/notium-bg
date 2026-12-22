@@ -80,3 +80,53 @@ git commit -q --allow-empty -m deux && git tag modeles-1
 		t.Errorf("version = %q (%v)", out, err)
 	}
 }
+
+// install.sh prend les modèles dans la release du dépôt, remet les parties
+// dans l'ordre et reprend un téléchargement interrompu.
+func TestInstallDownloadsModelsFromRepositoryRelease(t *testing.T) {
+	e := newEnv(t)
+	// curl écrit le nom du fichier demandé ; la partie 2 échoue tant que le
+	// fichier « reseau » n'existe pas. sha256sum donne l'empreinte attendue si
+	// le contenu est le bon.
+	write(t, filepath.Join(e.stubs, "curl"), `#!/bin/sh
+dir=$(dirname "$0")
+while [ $# -gt 0 ]; do
+  case $1 in -o) out=$2; shift ;; https://*) url=$1 ;; esac
+  shift
+done
+echo "$url" >> "$dir/curl.log"
+case $url in *partie-2) [ -f "$dir/reseau" ] || exit 56 ;; esac
+printf '%s;' "${url##*/}" > "$out"
+`, 0o755)
+	write(t, filepath.Join(e.stubs, "sha256sum"), `#!/bin/sh
+case $(cat "$1") in
+  "ggml-large-v3.bin.partie-1;ggml-large-v3.bin.partie-2;") h=64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2 ;;
+  "ggml-silero-v6.2.0.bin;") h=2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987 ;;
+  *) h=0 ;;
+esac
+echo "$h  $1"
+`, 0o755)
+
+	if os.Geteuid() == 0 {
+		t.Skip("install.sh refuse de tourner en root")
+	}
+	first := exec.Command("bash", "../install.sh", "--binaire", e.binary)
+	first.Env = []string{"HOME=" + e.home, "PATH=" + e.stubs + ":" + os.Getenv("PATH")}
+	if out, err := first.CombinedOutput(); err == nil {
+		t.Fatalf("échec attendu, réseau coupé :\n%s", out)
+	}
+	write(t, filepath.Join(e.stubs, "reseau"), "", 0o644)
+	e.run(t, "--binaire", e.binary)
+
+	models := filepath.Join(e.home, ".local/share/notium-bg/models")
+	entries, err := os.ReadDir(models)
+	if err != nil || len(entries) != 2 {
+		t.Errorf("deux modèles attendus, sans reste : %v (%v)", entries, err)
+	}
+	const base = "https://github.com/notium/notium-bg/releases/download/modeles-1/"
+	want := base + "ggml-silero-v6.2.0.bin\n" + base + "ggml-large-v3.bin.partie-1\n" +
+		base + "ggml-large-v3.bin.partie-2\n" + base + "ggml-large-v3.bin.partie-2\n"
+	if log := read(t, filepath.Join(e.stubs, "curl.log")); log != want {
+		t.Errorf("téléchargements :\n%s", log)
+	}
+}

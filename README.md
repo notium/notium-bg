@@ -171,7 +171,7 @@ Les dépendances sont choisies avec parcimonie. Pour pouvoir reconstruire Notium
 
 Les bibliothèques C sont déclarées dans `tool/deps/deps.lock` (dépôt sous `notium`, commit, version, licence) et reprises automatiquement dans le SBOM. Les autres ressources embarquées (modèle de transcription distribué…) vont dans `tool/sbom/extra_resources.csv`.
 
-Les modèles de transcription se copient dans la release `modeles-1` de ce dépôt avec `tool/modeles/publier.sh`, lancé à la main sur GitHub (Actions, « Publier les modèles »). `install.sh` les prend encore sur Hugging Face tant que cette release n'est pas publiée.
+Les modèles de transcription sont copiés dans la release [`modeles-1`](https://github.com/notium/notium-bg/releases/tag/modeles-1) de ce dépôt, où `install.sh` et `tool/bench/prepare.sh` les prennent. `tool/modeles/publier.sh`, lancé à la main sur GitHub (Actions, « Publier les modèles »), fait cette copie depuis Hugging Face.
 
 ## Licence
 
