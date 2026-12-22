@@ -3,25 +3,19 @@
 ;
 ;   ISCC /DVersion=0.5.0 packaging\windows\notium-bg.iss
 ;
-; après avoir placé notium-bg.exe dans dist\windows (tool/windows/build.sh).
+; après avoir placé notium-bg.exe et Git dans dist\windows (tool/windows/build.sh).
 ;
 ; Pour l'utilisateur courant, sans droits d'administrateur, il installe
-; notium-bg.exe, télécharge Git et les modèles de transcription (empreintes
+; notium-bg.exe et Git, télécharge les modèles de transcription (empreintes
 ; vérifiées), ajoute « Notium BG » au menu Démarrer et démarre le service, puis
 ; à chaque ouverture de session. Relancer un installateur plus récent met à
-; jour ; les modèles et Git déjà présents ne sont pas téléchargés de nouveau.
+; jour ; les modèles déjà présents ne sont pas téléchargés de nouveau.
 ;
 ; Fichier en UTF-8 avec BOM : sans lui, Inno Setup perd les accents.
 
 #ifndef Version
   #error Version manquante : ISCC /DVersion=X.Y.Z
 #endif
-
-; Git pour Windows, édition MinGit, telle que publiée par le projet (version
-; stable du 30/11/2026). Pour en changer : version stable d'au moins 10 jours.
-#define GitVersion "2.56.1.2"
-#define GitUrl "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip"
-#define GitSha256 "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28"
 
 ; Mêmes modèles que install.sh (packaging/windows_test.go le vérifie).
 #define ModelesUrl "https://github.com/notium/notium-bg/releases/download/modeles-1"
@@ -61,13 +55,19 @@ SolidCompression=yes
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 
 [Messages]
-fr.WelcomeLabel2=Notium BG transcrit en texte, sur ce poste, les notes vocales enregistrées avec Notium.%n%nLa première installation télécharge environ 3 Go : le modèle de transcription et Git. Prévoyez 7 Go libres pendant l'installation, 3,5 Go ensuite.
+fr.WelcomeLabel2=Notium BG transcrit en texte, sur ce poste, les notes vocales enregistrées avec Notium.%n%nLa première installation télécharge le modèle de transcription, environ 3 Go. Prévoyez 7 Go libres pendant l'installation, 3,5 Go ensuite.
 
 [Files]
 Source: "dist\windows\notium-bg.exe"; DestDir: "{app}"; Flags: ignoreversion
+; Git réservé à Notium BG (gitCommand) : celui du poste n'est ni utilisé ni modifié.
+Source: "dist\windows\git\*"; DestDir: "{app}\git"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "SBOM.csv"; DestDir: "{app}"; Flags: ignoreversion
 Source: "licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
+
+[InstallDelete]
+; Une mise à jour ne garde aucun fichier du Git précédent.
+Type: filesandordirs; Name: "{app}\git"
 
 [Icons]
 Name: "{autoprograms}\Notium BG"; Filename: "{app}\notium-bg.exe"; Parameters: "fenetre"; Comment: "Transcription des notes vocales de Notium"
@@ -83,10 +83,9 @@ Filename: "{app}\notium-bg.exe"; Parameters: "run"; Flags: nowait
 Filename: "{app}\notium-bg.exe"; Parameters: "fenetre"; Description: "Ouvrir Notium BG pour associer le dépôt des notes"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{app}\git"
-; Créé par PrepareToInstall, avant l'installation : Inno Setup ne le retire pas
-; de lui-même.
-Type: dirifempty; Name: "{app}"
+; Modèles de transcription (3 Go), téléchargés de nouveau à la réinstallation.
+; Une mise à jour ne passe pas par ici.
+Type: filesandordirs; Name: "{localappdata}\notium-bg\models"
 ; Clé SSH de Notium BG (sshkey.DefaultPath) et sa configuration, retirées avec
 ; lui ; les autres clés restent. Une mise à jour ne passe pas par ici.
 Type: files; Name: "{%USERPROFILE}\.ssh\notium_bg"
@@ -111,11 +110,11 @@ end;
 procedure InitializeWizard;
 begin
   Page := CreateDownloadPage('Téléchargement',
-    'Installation de Git et des modèles de transcription (environ 3 Go la première fois).', nil);
+    'Téléchargement des modèles de transcription (environ 3 Go la première fois).', nil);
 end;
 
 { Les modèles restent dans le même dossier que ceux lus par notium-bg.exe
-  (modelsDir), hors de l'application : une désinstallation les garde. }
+  (modelsDir), hors de l'application : une mise à jour les garde. }
 function Modeles(Nom: String): String;
 begin
   Result := ExpandConstant('{localappdata}\notium-bg\models\') + Nom;
@@ -170,14 +169,6 @@ begin
     RaiseException('Impossible d''écrire ' + Modele);
 end;
 
-function GitInstalle: Boolean;
-var
-  Installee: AnsiString;
-begin
-  Result := LoadStringFromFile(ExpandConstant('{app}\git\version-notium-bg.txt'), Installee)
-    and (Installee = '{#GitVersion}');
-end;
-
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;
@@ -186,8 +177,6 @@ begin
   Page.Show;
   try
     try
-      if not GitInstalle then
-        Telecharger('{#GitUrl}', '{#GitSha256}', ExpandConstant('{tmp}\git\mingit.zip'));
       Telecharger('{#ModelesUrl}/ggml-silero-v6.2.0.bin', '{#VadSha256}', Modeles('ggml-silero-v6.2.0.bin'));
       TelechargerModele;
     except
@@ -215,23 +204,9 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
-  Git: String;
-  Code: Integer;
 begin
   Result := '';
   ArreterNotiumBG;
-  if GitInstalle then
-    exit;
-  Git := ExpandConstant('{app}\git');
-  DelTree(Git, True, True, True);
-  { tar.exe fait partie de Windows depuis 2018 et sait lire un zip. }
-  if not ForceDirectories(Git) or
-     not Exec(ExpandConstant('{sys}\tar.exe'), Format('-xf "%s" -C "%s"', [ExpandConstant('{tmp}\git\mingit.zip'), Git]),
-       '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) or
-     not FileExists(Git + '\cmd\git.exe') or
-     not SaveStringToFile(Git + '\version-notium-bg.txt', '{#GitVersion}', False) then
-    Result := 'Git n''a pas pu être installé dans ' + Git + '.';
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

@@ -79,3 +79,4 @@ Droits d'auteur des dépendances sous cette licence
 fyne.io/systray, version v1.12.3-0.20260810170012-af4e8e793ec4 : Copyright 2014 Brave New Software Project, Inc.
 github.com/fyne-io/image (sous-paquet ico, lecture), version v0.1.1 : voir vendor/github.com/fyne-io/image/ico/LICENSE-reader
 github.com/rymdport/portal, version v0.4.2 : voir les mentions du fichier de licence du module (vendor/github.com/rymdport/portal)
+OpenSSL (fourni avec Git pour Windows), version 4.1.0 : Copyright (c) 1998-2026 The OpenSSL Project Authors

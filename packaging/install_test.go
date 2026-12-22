@@ -157,7 +157,9 @@ func TestUpdateKeepsSettingsAndRestartsTheService(t *testing.T) {
 	}
 }
 
-func TestUninstallKeepsModelsAndSettings(t *testing.T) {
+// Demande de Bertrand du 22/12/2026 : la désinstallation supprime aussi les
+// modèles ; les réglages restent.
+func TestUninstallRemovesModelsAndKeepsSettings(t *testing.T) {
 	e := newEnv(t)
 	e.run(t, "--binaire", e.binary, "--sans-modeles")
 	model := filepath.Join(e.home, ".local/share/notium-bg/models/ggml-large-v3.bin")
@@ -168,12 +170,12 @@ func TestUninstallKeepsModelsAndSettings(t *testing.T) {
 
 	e.run(t, "--desinstaller")
 	for _, gone := range []string{".local/bin/notium-bg", ".config/systemd/user/notium-bg.service",
-		".local/share/applications/org.notium.NotiumBG.desktop", ".local/share/icons/hicolor/48x48/apps/org.notium.NotiumBG.png"} {
+		".local/share/applications/org.notium.NotiumBG.desktop", ".local/share/icons/hicolor/48x48/apps/org.notium.NotiumBG.png", ".local/share/notium-bg/models"} {
 		if exists(t, filepath.Join(e.home, gone)) {
 			t.Errorf("%s non retiré", gone)
 		}
 	}
-	for _, kept := range []string{".config/notium-bg/reglages.json", ".config/notium-bg/notium-bg.env", ".local/share/notium-bg/models/ggml-large-v3.bin"} {
+	for _, kept := range []string{".config/notium-bg/reglages.json", ".config/notium-bg/notium-bg.env"} {
 		if !exists(t, filepath.Join(e.home, kept)) {
 			t.Errorf("%s supprimé", kept)
 		}
@@ -418,5 +420,29 @@ func TestInstallOfAVersionWithoutSSHKey(t *testing.T) {
 	e := newEnv(t)
 	if out := e.run(t, "--binaire", e.binary, "--sans-modeles"); !strings.Contains(out, "il utilisera vos clés SSH") {
 		t.Errorf("sortie :\n%s", out)
+	}
+}
+
+// Les deux éditions partagent les modèles : ils restent tant que l'une d'elles
+// est installée. Une mise à jour les garde.
+func TestUninstallKeepsModelsUsedByTheOtherEdition(t *testing.T) {
+	e := newEnv(t)
+	dev := filepath.Join(filepath.Dir(e.binary), "notium-bg-dev")
+	write(t, dev, fakeDevBinary, 0o755)
+	model := filepath.Join(e.home, ".local/share/notium-bg/models/ggml-large-v3.bin")
+	os.MkdirAll(filepath.Dir(model), 0o755)
+	write(t, model, "modèle", 0o644)
+	for range 2 {
+		e.run(t, "--binaire", e.binary, "--sans-modeles")
+	}
+	e.run(t, "--dev", "--binaire", dev, "--sans-modeles")
+
+	e.run(t, "--desinstaller")
+	if !exists(t, model) {
+		t.Error("modèles supprimés alors que Notium BG dev s'en sert")
+	}
+	e.run(t, "--dev", "--desinstaller")
+	if exists(t, model) {
+		t.Error("modèles gardés après le retrait des deux éditions")
 	}
 }

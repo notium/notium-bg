@@ -24,17 +24,17 @@ Une mise à jour garde les réglages, le dépôt associé, les modèles et l'ét
 
 Le script est prévu pour Ubuntu 26.04 LTS et pour Linux Mint 27 (bureau Cinnamon, sur la base d'Ubuntu 26.04) : Linux Mint prend ses paquets chez Ubuntu et démarre lui aussi avec systemd, si bien que l'installation, le service utilisateur et l'entrée du menu sont les mêmes ; sous Cinnamon, la touche Super ouvre le menu, où « Notium BG » se trouve dans Accessoires. Le script affiche le système trouvé et prévient s'il ne s'agit ni d'Ubuntu ni d'un système bâti dessus.
 
-Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v0.4.1` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour retirer la commande, le service, l'entrée du menu et la clé SSH (les modèles, réglages et transcriptions restent).
+Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v0.4.1` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour retirer la commande, le service, l'entrée du menu, la clé SSH et les modèles de transcription, sauf si l'autre édition (Notium BG ou [Notium BG dev](#notium-bg-dev)) est encore installée et s'en sert (les réglages et transcriptions restent).
 
 ## Installation (Windows 10 ou 11)
 
 1. Téléchargez `notium-bg-X.Y.Z-windows-setup.exe` dans la [dernière version publiée](https://github.com/notium/notium-bg/releases/latest), puis lancez-le. Il n'est pas signé : Windows affiche « Windows a protégé votre ordinateur » ; choisissez « Informations complémentaires », puis « Exécuter quand même ».
-2. L'installateur ne demande pas de droits d'administrateur. Il installe Notium BG pour votre compte, télécharge ses dépendances et vérifie leur empreinte SHA-256 : les modèles de transcription (2,9 Go) et [Git pour Windows](https://gitforwindows.org) (édition MinGit, réservée à Notium BG : un Git déjà installé n'est ni utilisé ni modifié). Prévoyez 7 Go libres pendant l'installation.
+2. L'installateur ne demande pas de droits d'administrateur. Il installe Notium BG pour votre compte, avec son propre [Git pour Windows](https://gitforwindows.org) (un Git déjà installé n'est ni utilisé ni modifié), puis télécharge les modèles de transcription (2,9 Go) et vérifie leur empreinte SHA-256. Prévoyez 7 Go libres pendant l'installation.
 3. Le service démarre aussitôt, puis à chaque ouverture de session, sans fenêtre. Ouvrez « Notium BG » dans le menu Démarrer pour associer le dépôt des notes, avec la [clé SSH](#clé-ssh) que l'installateur a créée.
 
 Il faut un processeur 64 bits avec les instructions AVX2 (la plupart depuis 2013). La carte graphique sert si son pilote prend en charge Vulkan ; sinon la transcription utilise le processeur, bien plus lentement.
 
-Mise à jour : lancez l'installateur de la nouvelle version ; les réglages, les modèles et l'état des transcriptions sont gardés. Désinstallation : Paramètres → Applications ; sa clé SSH est supprimée ; les modèles, réglages et transcriptions restent dans `%LOCALAPPDATA%\notium-bg`, à supprimer à la main si besoin.
+Mise à jour : lancez l'installateur de la nouvelle version ; les réglages, les modèles et l'état des transcriptions sont gardés. Désinstallation : Paramètres → Applications ; sa clé SSH et les modèles de transcription sont supprimés ; les réglages et transcriptions restent dans `%LOCALAPPDATA%\notium-bg`, à supprimer à la main si besoin.
 
 Différences avec Linux :
 
@@ -223,6 +223,8 @@ Les dépendances sont choisies avec parcimonie. Pour pouvoir reconstruire Notium
 3. la licence de chaque module est revue puis inscrite dans `tool/sbom/licenses.csv`, et `go run ./tool/sbom` régénère `SBOM.csv`. Une licence non revue arrête la commande.
 
 Les bibliothèques C sont déclarées dans `tool/deps/deps.lock` (dépôt sous `notium`, commit, version, licence) et reprises automatiquement dans le SBOM. Les autres ressources embarquées (modèle de transcription distribué…) vont dans `tool/sbom/extra_resources.csv`.
+
+L'installateur Windows embarque Git pour Windows (édition MinGit, sans Git Credential Manager), pris dans sa release officielle par `tool/windows/build.sh`, qui en vérifie l'empreinte. Il n'est pas modifié ; ses sources sont indiquées dans `licenses/README.md`.
 
 Les modèles de transcription sont copiés dans la release [`modeles-1`](https://github.com/notium/notium-bg/releases/tag/modeles-1) de ce dépôt, où `install.sh` et `tool/bench/prepare.sh` les prennent. `tool/modeles/publier.sh`, lancé à la main sur GitHub (Actions, « Publier les modèles »), fait cette copie depuis Hugging Face.
 

@@ -69,6 +69,10 @@ Verifier (Test-Path "$donnees\service.json") 'état du service écrit'
 $r = Lancer $exe 'run', '-once'
 Verifier ($r.Texte -match 'utilise déjà ce dossier') 'un seul service à la fois'
 
+$r = Lancer "$app\git\cmd\git.exe" '--version'
+Verifier ($r.Texte -match '^git version \d') "Git embarqué : $($r.Texte.Trim())"
+Verifier (-not (Select-String -Quiet 'github.com/git-for-windows' (Join-Path $travail 'installation.log'))) 'Git non téléchargé'
+
 Write-Host '== Transcription, avec le Git installé seulement'
 $gitTest = (Get-Command git).Source
 $distant = Join-Path $travail 'distant.git'; $telephone = Join-Path $travail 'telephone'
@@ -141,11 +145,13 @@ Verifier (Test-Path "$telephone\$vocal.transcript.json") 'fichier de transcripti
 Write-Host '== Mise à jour pendant que le service tourne'
 '{"calm_minutes": 5}' | Set-Content -Encoding ascii "$donnees\reglages.json"
 $avant = (ServiceActif).ProcessId
+'ancien' | Set-Content "$app\git\ancien.txt" # reste d'un Git précédent
 $debut = Get-Date
 Installer
 Verifier (((Get-Date) - $debut).TotalSeconds -lt 120) 'rien de téléchargé de nouveau'
 $apres = ServiceActif
 Verifier ($null -ne $apres -and $apres.ProcessId -ne $avant) 'service redémarré'
+Verifier (-not (Test-Path "$app\git\ancien.txt") -and (Test-Path "$app\git\cmd\git.exe")) 'Git remplacé en entier'
 Verifier ((Get-Content "$donnees\reglages.json" -Raw) -match '"calm_minutes": 5') 'réglages gardés'
 Verifier ((Get-FileHash "$env:USERPROFILE\.ssh\notium_bg").Hash -eq $cle) 'clé SSH gardée'
 
@@ -160,6 +166,7 @@ if (Test-Path $app) {
 Verifier (-not (Test-Path $app)) 'application retirée'
 Verifier (@(Get-Process notium-bg -ErrorAction SilentlyContinue).Count -eq 0) 'service arrêté'
 Verifier ($null -eq (Get-ItemProperty $cleRun).'Notium BG') 'démarrage automatique retiré'
-Verifier ((Test-Path "$donnees\models\ggml-large-v3.bin") -and (Test-Path "$donnees\reglages.json")) 'modèles et réglages gardés'
+Verifier (-not (Test-Path "$donnees\models")) 'modèles supprimés'
+Verifier (Test-Path "$donnees\reglages.json") 'réglages gardés'
 Verifier (@(Get-ChildItem "$env:USERPROFILE\.ssh" -Filter '*notium_bg*').Count -eq 0) 'clé SSH de Notium BG supprimée'
 Verifier (Test-Path "$env:USERPROFILE\.ssh\id_essai") 'autres clés gardées'
