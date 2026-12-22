@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
+	"github.com/notium/notium-bg/internal/instance"
 	"github.com/notium/notium-bg/internal/settings"
 )
 
@@ -121,20 +122,20 @@ func TestBug20261219GitFailureShownInBanner(t *testing.T) {
 	}
 }
 
-// Un échec sur l'ancien dépôt, avant un changement de dépôt, ne compte pas ;
-// un échec sur un dépôt fixé par NOTIUM_BG_REPO, si.
-func TestBannerIgnoresAnOldRepositoryButNotAnOverride(t *testing.T) {
+// Un échec sur l'ancien dépôt ne compte pas, même écrit après le changement de
+// dépôt par un passage qui finissait ; un échec sur le dépôt associé, si.
+func TestBannerIgnoresAnOldRepository(t *testing.T) {
 	v, paths := repoView(t)
-	settings.WriteStatus(paths.Status, settings.Status{Repo: "git@github.com:moi/ancien.git", Checked: time.Now().Add(-time.Hour), Error: "clonage : git clone : code 128"})
+	settings.WriteStatus(paths.Status, settings.Status{Repo: "git@github.com:moi/ancien.git", Checked: time.Now().Add(time.Second), Error: "clonage : git clone : code 128"})
 	settings.Write(paths.Settings, settings.Settings{Repo: "git@github.com:moi/notes.git"})
 	v.Refresh()
 	if v.Alert() != "" {
 		t.Errorf("bandeau pour l'ancien dépôt : %q", v.Alert())
 	}
-	settings.WriteStatus(paths.Status, settings.Status{Repo: "git@github.com:moi/fixe.git", Checked: time.Now().Add(time.Second), Error: "clonage : git clone : code 128"})
+	settings.WriteStatus(paths.Status, settings.Status{Repo: "git@github.com:moi/notes.git", Checked: time.Now().Add(time.Second), Error: "clonage : git clone : code 128"})
 	v.Refresh()
 	if !strings.Contains(v.Alert(), "git clone") {
-		t.Errorf("bandeau absent pour NOTIUM_BG_REPO : %q", v.Alert())
+		t.Errorf("bandeau absent pour le dépôt associé : %q", v.Alert())
 	}
 }
 
@@ -150,6 +151,33 @@ func TestDissociateClearsTheSettings(t *testing.T) {
 	v.Refresh()
 	if v.repo.url.Text != "Aucun dépôt associé" {
 		t.Errorf("%q", v.repo.url.Text)
+	}
+}
+
+// Bug signalé le 22/12/2026 : juste après la dissociation, la fenêtre disait
+// que le service suivait un autre dépôt, fixé par NOTIUM_BG_REPO. C'était
+// l'état du dernier passage, d'avant la dissociation.
+func TestBug20261222DissociationShowsNoOtherRepository(t *testing.T) {
+	v, paths := repoView(t)
+	repo := "git@github.com:moi/notes.git"
+	settings.Write(paths.Settings, settings.Settings{Repo: repo})
+	settings.WriteStatus(paths.Status, settings.Status{Repo: repo, Checked: time.Now(), Synced: time.Now()})
+	unlock, err := instance.Lock(paths.Lock) // service actif
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	if err := v.Dissociate(); err != nil {
+		t.Fatal(err)
+	}
+	v.Refresh()
+	if got := v.repo.sync.Text; strings.Contains(got, repo) || strings.Contains(got, "NOTIUM_BG_REPO") || !strings.HasPrefix(got, "Dissociation en cours") {
+		t.Errorf("juste après la dissociation : %q", got)
+	}
+	settings.WriteStatus(paths.Status, settings.Status{Checked: time.Now()})
+	v.Refresh()
+	if got := v.repo.sync.Text; !strings.HasPrefix(got, "Associez le dépôt") {
+		t.Errorf("une fois le service passé : %q", got)
 	}
 }
 

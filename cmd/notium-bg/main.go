@@ -1,7 +1,7 @@
 // Commande notium-bg : compagnon de bureau de Notium, qui transcrit en tâche
 // de fond les notes vocales enregistrées par Notium.
 //
-//	notium-bg run -repo <adresse du dépôt des notes>   service de transcription
+//	notium-bg run                                       service de transcription
 //	notium-bg taches                                    état des transcriptions
 //	notium-bg fenetre                                   fenêtre de suivi
 //	notium-bg cle-ssh                                   crée et affiche la clé SSH de Notium BG
@@ -11,7 +11,7 @@
 // notium-bg-dev (Notium BG dev) : voir edition.go.
 //
 // Les réglages de run peuvent aussi venir de variables d'environnement
-// (NOTIUM_BG_REPO, NOTIUM_BG_MODEL…), ce qu'utilise le service systemd.
+// (NOTIUM_BG_MODEL, NOTIUM_BG_GPU…), ce qu'utilise le service systemd.
 package main
 
 import (
@@ -51,7 +51,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() {
-		fmt.Fprintf(stderr, "usage : %[1]s run -repo <adresse> | %[1]s taches | %[1]s fenetre | %[1]s cle-ssh | %[1]s -version\n", cmd)
+		fmt.Fprintf(stderr, "usage : %[1]s run | %[1]s taches | %[1]s fenetre | %[1]s cle-ssh | %[1]s -version\n", cmd)
 		flags.PrintDefaults()
 	}
 	showVersion := flags.Bool("version", false, "affiche la version et s'arrête")

@@ -21,9 +21,6 @@ import (
 type Config struct {
 	// Settings est le fichier des réglages écrit par la fenêtre.
 	Settings string
-	// Override, s'il n'est pas vide, remplace le dépôt des réglages (option
-	// -repo ou NOTIUM_BG_REPO).
-	Override string
 	// Clone est le dossier du clone de Notium BG.
 	Clone string
 	// Status est le fichier d'état lu par la fenêtre.
@@ -39,6 +36,10 @@ type Config struct {
 
 // ErrNoRepo signale qu'aucun dépôt n'est associé.
 var ErrNoRepo = errors.New("aucun dépôt des notes associé")
+
+// watchEvery est le délai entre deux lectures des réglages, pour voir vite un
+// changement de dépôt ou une dissociation.
+const watchEvery = time.Second
 
 // Runner enchaîne les passages.
 type Runner struct {
@@ -56,33 +57,71 @@ func New(cfg Config) *Runner {
 	return r
 }
 
-// Run répète [Runner.Pass] toutes les [interval] jusqu'à l'annulation de
-// [ctx].
+// Run répète [Runner.Pass] toutes les [interval], et dès que le dépôt des
+// réglages change, jusqu'à l'annulation de [ctx].
 func (r *Runner) Run(ctx context.Context, interval time.Duration) {
 	for {
 		if err := r.Pass(ctx); err != nil && ctx.Err() == nil && !errors.Is(err, ErrNoRepo) {
 			r.cfg.Log.Error("passage", err)
 		}
-		select {
-		case <-ctx.Done():
+		pause, cancel := context.WithTimeout(ctx, interval)
+		r.watch(pause, r.last.Repo)
+		cancel()
+		if ctx.Err() != nil {
 			return
-		case <-time.After(interval):
 		}
 	}
 }
 
-// Pass fait un passage sur le dépôt associé.
+// watch attend que le dépôt des réglages ne soit plus [url], et dit si c'est
+// arrivé avant la fin de [ctx].
+func (r *Runner) watch(ctx context.Context, url string) bool {
+	tick := time.NewTicker(watchEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-tick.C:
+			if s, err := settings.Read(r.cfg.Settings); err == nil && s.Repo != url {
+				return true
+			}
+		}
+	}
+}
+
+// Pass fait un passage sur le dépôt associé. Si le dépôt change ou est
+// dissocié entre-temps, il abandonne le travail en cours et recommence avec
+// les nouveaux réglages.
 func (r *Runner) Pass(ctx context.Context) error {
-	url := r.cfg.Override
-	s, err := settings.Read(r.cfg.Settings)
-	if url == "" {
+	for {
+		s, err := settings.Read(r.cfg.Settings)
 		if err != nil {
 			return r.report("", fmt.Errorf("réglages illisibles : %w", err))
 		}
-		url = s.Repo
+		pass, cancel := context.WithCancel(ctx)
+		go func() {
+			if r.watch(pass, s.Repo) {
+				cancel()
+			}
+		}()
+		err = r.pass(pass, s)
+		changed := pass.Err() != nil && ctx.Err() == nil
+		cancel()
+		if !changed {
+			return err
+		}
 	}
+}
+
+// pass fait un passage avec les réglages [s].
+func (r *Runner) pass(ctx context.Context, s settings.Settings) error {
+	url := s.Repo
 
 	current, err := gitrepo.CloneURL(ctx, r.cfg.Clone)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if err != nil {
 		return r.report(url, err)
 	}
@@ -107,6 +146,9 @@ func (r *Runner) Pass(ctx context.Context) error {
 	}
 
 	repo, err := gitrepo.Open(ctx, url, r.cfg.Clone)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if err != nil {
 		return r.report(url, fmt.Errorf("clonage : %w", err))
 	}
