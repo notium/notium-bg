@@ -16,7 +16,6 @@ import (
 // calmPanel règle le délai sans modification avant d'écrire dans une note.
 type calmPanel struct {
 	choice *widget.Select
-	fixed  *widget.Label
 	// saved est le délai des réglages ; asking dit que la confirmation d'un
 	// autre délai est affichée.
 	saved  time.Duration
@@ -24,14 +23,12 @@ type calmPanel struct {
 }
 
 func (v *View) newCalmPanel() {
-	p := &calmPanel{fixed: widget.NewLabel("")}
+	p := &calmPanel{}
 	var labels []string
 	for _, d := range settings.CalmChoices {
 		labels = append(labels, calmLabel(d))
 	}
 	p.choice = widget.NewSelect(labels, v.chooseCalm)
-	p.fixed.Truncation = fyne.TextTruncateEllipsis
-	p.fixed.Importance = widget.WarningImportance
 	v.calm = p
 }
 
@@ -44,43 +41,25 @@ func (v *View) calmContent() fyne.CanvasObject {
 		size.Width = max(size.Width, widget.NewButtonWithIcon(label, theme.MenuDropDownIcon(), nil).MinSize().Width+theme.Padding())
 	}
 	choice := container.NewGridWrap(size, p.choice)
-	return container.NewBorder(nil, nil, container.NewHBox(title, choice), nil, p.fixed)
+	return container.NewHBox(title, choice)
 }
 
 func calmLabel(d time.Duration) string {
-	label := calmText(d)
-	if d == settings.DefaultCalm {
-		label += " (par défaut)"
-	}
-	return label
-}
-
-// calmText écrit un délai ; seul un délai fixé par NOTIUM_BG_CALM peut ne pas
-// tomber sur une minute ronde.
-func calmText(d time.Duration) string {
-	switch {
-	case d%time.Minute != 0:
-		return Duration(d)
-	case d == time.Minute:
+	switch d {
+	case time.Minute:
 		return "1 minute"
+	case settings.DefaultCalm:
+		return fmt.Sprintf("%d minutes (par défaut)", int(d.Minutes()))
 	}
 	return fmt.Sprintf("%d minutes", int(d.Minutes()))
 }
 
-// refreshCalm montre le délai des réglages [s], ou celui qu'impose
-// NOTIUM_BG_CALM au service.
-func (v *View) refreshCalm(s settings.Settings, status settings.Status) {
+// refreshCalm montre le délai des réglages [s].
+func (v *View) refreshCalm(s settings.Settings) {
 	p := v.calm
 	p.saved = s.Calm()
 	if !p.asking {
 		p.show(p.saved)
-	}
-	if status.FixedCalm > 0 && v.running {
-		p.fixed.SetText("Fixé à " + calmText(status.FixedCalm) + " par NOTIUM_BG_CALM")
-		p.choice.Disable()
-	} else {
-		p.fixed.SetText("")
-		p.choice.Enable()
 	}
 }
 

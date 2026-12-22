@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/notium/notium-bg/internal/instance"
 	"github.com/notium/notium-bg/internal/settings"
 )
 
@@ -118,25 +117,5 @@ func TestCalmDoesNotReplaceUnreadableSettings(t *testing.T) {
 	}
 	if v.calm.choice.Selected != "10 minutes (par défaut)" {
 		t.Errorf("affiché : %q", v.calm.choice.Selected)
-	}
-}
-
-// Un délai imposé par NOTIUM_BG_CALM se voit, et le choix est bloqué.
-func TestCalmFixedByTheEnvironment(t *testing.T) {
-	v, paths := calmView(t)
-	unlock, err := instance.Lock(paths.Lock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer unlock()
-	settings.WriteStatus(paths.Status, settings.Status{Repo: testRepo, Checked: time.Now(), FixedCalm: 3 * time.Minute})
-	v.Refresh()
-	if !v.calm.choice.Disabled() || v.calm.fixed.Text != "Fixé à 3 minutes par NOTIUM_BG_CALM" {
-		t.Errorf("bloqué %v, %q", v.calm.choice.Disabled(), v.calm.fixed.Text)
-	}
-	settings.WriteStatus(paths.Status, settings.Status{Repo: testRepo, Checked: time.Now()})
-	v.Refresh()
-	if v.calm.choice.Disabled() || v.calm.fixed.Text != "" {
-		t.Errorf("après retrait : bloqué %v, %q", v.calm.choice.Disabled(), v.calm.fixed.Text)
 	}
 }

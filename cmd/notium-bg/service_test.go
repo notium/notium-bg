@@ -193,3 +193,12 @@ func TestCreateKeyPrintsThePublicKey(t *testing.T) {
 		t.Error("clé partagée avec Notium BG dev")
 	}
 }
+
+// Demande de Bertrand du 22/12/2026 : le délai sans modification n'est que
+// dans reglages.json ; l'option -calm n'existe plus.
+func TestCABG4CalmHasNoOption(t *testing.T) {
+	var out, errs bytes.Buffer
+	if code := runService([]string{"-calm", "5m"}, &out, &errs); code != 2 || !strings.Contains(errs.String(), "-calm") {
+		t.Errorf("code %d, %q", code, errs.String())
+	}
+}

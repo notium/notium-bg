@@ -67,7 +67,7 @@ func (v *View) refreshRepo() {
 	if status.Error != "" && (status.Repo == s.Repo || status.Repo == "") {
 		v.failure = status.Error
 	}
-	v.refreshCalm(s, status)
+	v.refreshCalm(s)
 	p.sync.Importance = widget.MediumImportance
 	if s.Repo == "" {
 		p.url.SetText("Aucun dépôt associé")
