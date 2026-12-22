@@ -1,5 +1,27 @@
 # Notes de version
 
+## 0.5.0
+
+Version mineure : Notium BG s'installe sous Windows, crée sa propre clé SSH et se désinstalle sans rien laisser.
+
+### Mise à jour
+
+Sous Linux, relancer la commande d'installation : elle prend la dernière version publiée et garde les réglages, les modèles et l'état des transcriptions.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/notium/notium-bg/main/install.sh | bash
+```
+
+### Changements
+
+- **Notium BG sous Windows 10 et 11.** Un seul fichier, `notium-bg-0.5.0-windows-setup.exe`, installe Notium BG sans droits d'administrateur. Il contient son propre Git et télécharge les modèles de transcription (2,9 Go) la première fois. Le service démarre à chaque ouverture de session. L'installateur n'est pas signé : Windows affiche un avertissement, voir le README.
+- **Clé SSH créée à l'installation**, sous Linux et sous Windows : `.ssh/notium_bg`, sans phrase de passe, réservée à Notium BG. Elle est réutilisée si elle existe déjà. La fenêtre la montre au moment d'associer le dépôt, avec « Copier la clé » et « Ouvrir GitHub », et GitHub est reconnu d'office. Vos autres clés continuent de servir.
+- **La désinstallation ne laisse rien sur le poste.** Elle supprime aussi les réglages, la copie locale des notes, l'état des transcriptions, le journal, les modèles et la clé SSH. Vos notes restent dans le dépôt distant. Sous Linux, les modèles restent tant que Notium BG ou Notium BG dev est encore installé.
+- **« Dissocier » dissocie complètement le dépôt.** Le dépôt n'est plus enregistré que dans `reglages.json`. La variable `NOTIUM_BG_REPO` et l'option `-repo` n'existent plus ; si aucun dépôt n'a été choisi dans la fenêtre, celui de la variable est repris une seule fois.
+- **Le délai avant transcription n'est plus que dans `reglages.json`**, réglé depuis la fenêtre. La variable `NOTIUM_BG_CALM` et l'option `-calm` n'existent plus : si vous les utilisiez, choisissez le délai dans la fenêtre.
+- Le titre de la fenêtre affiche la version installée.
+- Les fins de ligne des notes sont gardées quel que soit le réglage de Git, et un verrou laissé par un Git arrêté net ne bloque plus le service.
+
 ## 0.4.1
 
 Version corrective : les modèles de transcription ne dépendent plus de Hugging Face.

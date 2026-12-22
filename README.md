@@ -2,7 +2,7 @@
 
 Notium BG est le compagnon de bureau de [Notium](https://github.com/notium/notium). Il tourne en tâche de fond sur un poste Linux ou Windows, se synchronise avec le même dépôt de notes que Notium, et transcrit en texte les notes vocales qui y sont enregistrées, en français ou en anglais. Tout est local : aucun service web.
 
-> Version 0.4 : service de fond et fenêtre de suivi, qui signale les erreurs du service et règle le délai avant transcription ; édition Notium BG dev ; installation sous Ubuntu ou Linux Mint. Notes de version : [CHANGELOG.md](CHANGELOG.md).
+> Version 0.5 : service de fond et fenêtre de suivi, qui signale les erreurs du service et règle le délai avant transcription ; clé SSH créée à l'installation ; édition Notium BG dev ; installation sous Ubuntu, Linux Mint ou Windows. Notes de version : [CHANGELOG.md](CHANGELOG.md).
 
 ## Installation (Ubuntu ou Linux Mint)
 
@@ -24,11 +24,11 @@ Une mise à jour garde les réglages, le dépôt associé, les modèles et l'ét
 
 Le script est prévu pour Ubuntu 26.04 LTS et pour Linux Mint 27 (bureau Cinnamon, sur la base d'Ubuntu 26.04) : Linux Mint prend ses paquets chez Ubuntu et démarre lui aussi avec systemd, si bien que l'installation, le service utilisateur et l'entrée du menu sont les mêmes ; sous Cinnamon, la touche Super ouvre le menu, où « Notium BG » se trouve dans Accessoires. Le script affiche le système trouvé et prévient s'il ne s'agit ni d'Ubuntu ni d'un système bâti dessus.
 
-Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v0.4.1` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour tout retirer du poste : commande, service, entrée du menu, clé SSH, réglages, copie locale des notes, état des transcriptions, journal et modèles (sauf si l'autre édition, Notium BG ou [Notium BG dev](#notium-bg-dev), est encore installée et s'en sert). Vos notes restent dans le dépôt distant.
+Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v0.5.0` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour tout retirer du poste : commande, service, entrée du menu, clé SSH, réglages, copie locale des notes, état des transcriptions, journal et modèles (sauf si l'autre édition, Notium BG ou [Notium BG dev](#notium-bg-dev), est encore installée et s'en sert). Vos notes restent dans le dépôt distant.
 
 ## Installation (Windows 10 ou 11)
 
-1. Téléchargez `notium-bg-X.Y.Z-windows-setup.exe` dans la [dernière version publiée](https://github.com/notium/notium-bg/releases/latest), puis lancez-le. Il n'est pas signé : Windows affiche « Windows a protégé votre ordinateur » ; choisissez « Informations complémentaires », puis « Exécuter quand même ».
+1. Téléchargez `notium-bg-X.Y.Z-windows-setup.exe` dans la version la plus récente des [versions publiées](https://github.com/notium/notium-bg/releases), puis lancez-le. Il n'est pas signé : Windows affiche « Windows a protégé votre ordinateur » ; choisissez « Informations complémentaires », puis « Exécuter quand même ».
 2. L'installateur ne demande pas de droits d'administrateur. Il installe Notium BG pour votre compte, avec son propre [Git pour Windows](https://gitforwindows.org) (un Git déjà installé n'est ni utilisé ni modifié), puis télécharge les modèles de transcription (2,9 Go) et vérifie leur empreinte SHA-256. Prévoyez 7 Go libres pendant l'installation.
 3. Le service démarre aussitôt, puis à chaque ouverture de session, sans fenêtre. Ouvrez « Notium BG » dans le menu Démarrer pour associer le dépôt des notes, avec la [clé SSH](#clé-ssh) que l'installateur a créée.
 
@@ -109,7 +109,7 @@ go test ./...                 # tous les tests, à lancer avant chaque construct
 go vet ./...                  # analyse statique
 gofmt -l $(git ls-files '*.go' ':!vendor')   # format : aucune sortie attendue
 go run ./tool/sbom -check     # SBOM à jour
-go build -ldflags "-X main.version=0.4.1" ./cmd/notium-bg
+go build -ldflags "-X main.version=0.5.0" ./cmd/notium-bg
 ./notium-bg -version
 ```
 
@@ -133,7 +133,7 @@ Pour Windows, `notium-bg.exe` se construit sous Linux (Ubuntu 24.04), avec `g++-
 
 ```sh
 CIBLE=windows tool/deps/build.sh
-tool/windows/build.sh 0.4.1       # dist/windows/notium-bg.exe
+tool/windows/build.sh 0.5.0       # dist/windows/notium-bg.exe
 ```
 
 Pour trouver la fenêtre de suivi dans les applications d'Ubuntu ou de Linux Mint (touche Super, puis « Notium BG ») :
