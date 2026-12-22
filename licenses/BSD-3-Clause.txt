@@ -30,3 +30,8 @@ golang.org/x/net, version v0.35.0 : Copyright 2009 The Go Authors.
 golang.org/x/sys, version v0.30.0 : Copyright 2009 The Go Authors.
 golang.org/x/text, version v0.22.0 : Copyright 2009 The Go Authors.
 github.com/FyshOS/fancyfs, version v0.0.1 : Copyright (C) 2025 FyshOS developers (see AUTHORS)
+dash (fourni avec Git pour Windows), version 0.5.13.6 : Copyright (c) 1989-1994 The Regents of the University of California; Copyright (c) 1997-2005 Herbert Xu
+Heimdal (fourni avec Git pour Windows), version 7.8.0 : Copyright (c) 1997-2022 Kungliga Tekniska Högskolan
+libssh2 (fourni avec Git pour Windows), version 1.11.1 : Copyright (C) 2004-2007 Sara Golemon; Copyright (C) 2009-2023 Daniel Stenberg; Copyright (C) 2008, 2009 Simon Josefsson; et autres (git/ucrt64/share/licenses/libssh2)
+PCRE2 (fourni avec Git pour Windows), version 10.49 : Copyright (c) 1997-2007 University of Cambridge; Copyright (c) 2007-2024 Philip Hazel; Copyright (c) 2009-2024 Zoltan Herczeg
+zstd (fourni avec Git pour Windows), version 1.6.0 : Copyright (c) Meta Platforms, Inc. and affiliates

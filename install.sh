@@ -61,9 +61,10 @@ Options :
                      dépôt associé et entrée du menu à part, logo bleu ; les
                      deux éditions tournent en même temps. Par défaut, branche
                      main ; les modèles sont partagés avec Notium BG
-  --desinstaller     retire la commande, le service, l'entrée du menu et la
-                     clé SSH de Notium BG (~/.ssh/notium_bg) ;
-                     garde les modèles, les réglages et les transcriptions
+  --desinstaller     retire la commande, le service, l'entrée du menu, la clé
+                     SSH de Notium BG (~/.ssh/notium_bg) et les modèles, sauf
+                     si l'autre édition, encore installée, s'en sert ;
+                     garde les réglages et les transcriptions
   --aide             cette aide
 AIDE
 }
@@ -107,11 +108,13 @@ done
 # service, entrée du menu et icône portent un autre nom.
 if [ "$dev" = 1 ]; then
   nom=notium-bg-dev
+  autre_nom=notium-bg
   app_id=org.notium.NotiumBGDev
   titre="Notium BG dev"
   edition=dev
 else
   nom=notium-bg
+  autre_nom=notium-bg-dev
   app_id=org.notium.NotiumBG
   titre="Notium BG"
   edition=
@@ -149,8 +152,14 @@ desinstaller_tout() {
   if systemd_ok; then systemctl --user daemon-reload || true; fi
   info "Commande, service, entrée du menu et clé SSH $cle_ssh retirés."
   info "Si vous aviez ajouté cette clé à GitHub, retirez-la aussi de votre compte."
+  # Les deux éditions partagent les modèles : la dernière retirée les supprime.
+  if [ -e "$bin_dir/$autre_nom" ]; then
+    info "Modèles gardés pour $autre_nom, encore installé : $models_dir"
+  else
+    rm -rf "$models_dir"
+    info "Modèles de transcription supprimés : $models_dir"
+  fi
   info "Gardés, à supprimer à la main si besoin :"
-  info "  modèles : $models_dir"
   info "  clone d'installation : $source_geree"
   info "  réglages : $config_dir"
   info "  clone des notes, état des transcriptions, journal : $state_home/$nom"

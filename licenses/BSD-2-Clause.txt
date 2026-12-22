@@ -13,3 +13,4 @@ Droits d'auteur des dépendances sous cette licence
 =============================================================
 
 github.com/godbus/dbus/v5, version v5.2.2 : Copyright (c) 2013, Georg Reinke (<guelfey at gmail dot com>), Google
+libfido2 (fourni avec Git pour Windows), version 1.17.0 : Copyright (c) 2018-2025 Yubico AB

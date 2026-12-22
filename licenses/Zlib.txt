@@ -16,3 +16,4 @@ Droits d'auteur des dépendances sous cette licence
 
 GLFW (bibliothèque C compilée par github.com/go-gl/glfw), version 3.4 : Copyright (c) 2002-2006 Marcus Geelnard
 GLFW (bibliothèque C compilée par github.com/go-gl/glfw), version 3.4 : Copyright (c) 2006-2019 Camilla Löwy
+zlib (fourni avec Git pour Windows), version 1.4 : Copyright (C) 1995-2026 Jean-loup Gailly and Mark Adler
