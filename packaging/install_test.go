@@ -157,29 +157,31 @@ func TestUpdateKeepsSettingsAndRestartsTheService(t *testing.T) {
 	}
 }
 
-// Demande de Bertrand du 22/12/2026 : la désinstallation supprime aussi les
-// modèles ; les réglages restent.
-func TestUninstallRemovesModelsAndKeepsSettings(t *testing.T) {
+// Demande de Bertrand du 22/12/2026 : la désinstallation ne laisse rien sur le
+// poste, ni réglages, ni copie des notes, ni modèles.
+func TestUninstallRemovesEverything(t *testing.T) {
 	e := newEnv(t)
 	e.run(t, "--binaire", e.binary, "--sans-modeles")
-	model := filepath.Join(e.home, ".local/share/notium-bg/models/ggml-large-v3.bin")
-	write(t, filepath.Join(e.home, ".config/notium-bg/reglages.json"), "{}", 0o600)
-	os.MkdirAll(filepath.Dir(model), 0o755)
-	write(t, model, "modèle", 0o644)
+	for _, file := range []string{".config/notium-bg/reglages.json", ".config/fyne/org.notium.NotiumBG/preferences.json",
+		".local/state/notium-bg/taches.json", ".local/state/notium-bg/depot/.git/objects/ab/cd", ".local/state/notium-bg/journal/jour.log",
+		".local/share/notium-bg/source/go.mod", ".local/share/notium-bg/models/ggml-large-v3.bin"} {
+		path := filepath.Join(e.home, file)
+		os.MkdirAll(filepath.Dir(path), 0o755)
+		write(t, path, "x", 0o444)
+	}
 	e.systemctl(t)
 
 	e.run(t, "--desinstaller")
-	for _, gone := range []string{".local/bin/notium-bg", ".config/systemd/user/notium-bg.service",
-		".local/share/applications/org.notium.NotiumBG.desktop", ".local/share/icons/hicolor/48x48/apps/org.notium.NotiumBG.png", ".local/share/notium-bg/models"} {
-		if exists(t, filepath.Join(e.home, gone)) {
-			t.Errorf("%s non retiré", gone)
+	filepath.WalkDir(e.home, func(path string, d os.DirEntry, err error) error {
+		// Index du bureau, commun à toutes les applications.
+		if strings.HasSuffix(path, ".cache") {
+			return nil
 		}
-	}
-	for _, kept := range []string{".config/notium-bg/reglages.json", ".config/notium-bg/notium-bg.env"} {
-		if !exists(t, filepath.Join(e.home, kept)) {
-			t.Errorf("%s supprimé", kept)
+		if err == nil && (!d.IsDir() || strings.Contains(strings.ToLower(d.Name()), "notium")) {
+			t.Errorf("%s non retiré", path)
 		}
-	}
+		return nil
+	})
 	if calls := e.systemctl(t); !strings.Contains(calls, "--user disable --now notium-bg.service\n") {
 		t.Errorf("service non arrêté, appels :\n%s", calls)
 	}

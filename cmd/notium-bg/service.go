@@ -67,13 +67,8 @@ func runService(args []string, stdout, stderr io.Writer) int {
 	gpu := fs.Bool("gpu", envBool("NOTIUM_BG_GPU", true), "utiliser la carte graphique si le moteur la prend en charge (NOTIUM_BG_GPU)")
 	threads := fs.Int("threads", envInt("NOTIUM_BG_THREADS", max(1, runtime.NumCPU()/2)), "fils de calcul ; par défaut la moitié des cœurs, pour laisser le poste réactif (NOTIUM_BG_THREADS)")
 	interval := fs.Duration("interval", envDuration("NOTIUM_BG_INTERVAL", time.Minute), "délai entre deux passages (NOTIUM_BG_INTERVAL)")
-	calm := fs.Duration("calm", envDuration("NOTIUM_BG_CALM", 0), "délai sans modification avant d'écrire dans une note, à la place de celui réglé dans la fenêtre (NOTIUM_BG_CALM)")
 	once := fs.Bool("once", false, "un seul passage, puis s'arrête")
 	if err := fs.Parse(args); err != nil {
-		return 2
-	}
-	if *calm != 0 && *calm < time.Minute { // 0 : le délai réglé dans la fenêtre.
-		fmt.Fprintln(stderr, current().Command+" run : -calm doit valoir au moins 1m")
 		return 2
 	}
 	for _, f := range []string{*model, *vad} {
@@ -121,7 +116,7 @@ func runService(args []string, stdout, stderr io.Writer) int {
 		Store:    store,
 		Log:      j,
 		Service: service.Config{
-			Log: j, Load: audio.Load, Calm: *calm,
+			Log: j, Load: audio.Load,
 			OpenEngine: func() (transcribe.Engine, error) {
 				return whisper.Open(*model, whisper.Config{Threads: *threads, GPU: *gpu, VADModel: *vad})
 			},

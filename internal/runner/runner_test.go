@@ -264,7 +264,7 @@ func TestBug20261219ConsecutiveFailuresAreCounted(t *testing.T) {
 }
 
 // CA-BG-4 : le délai choisi dans la fenêtre vaut dès le passage suivant, sans
-// redémarrer le service ; -calm ou NOTIUM_BG_CALM le remplace.
+// redémarrer le service.
 func TestCABG4CalmComesFromTheSettings(t *testing.T) {
 	e := newEnv(t)
 	remote, phone := gittest.NewRemote(t, notes())
@@ -288,12 +288,7 @@ func TestCABG4CalmComesFromTheSettings(t *testing.T) {
 	if quoted, reason := pass(5); quoted || reason != "note modifiée il y a moins de 5 minutes" {
 		t.Errorf("5 minutes : %v, %q", quoted, reason)
 	}
-	e.runner.cfg.Service.Calm = 4 * time.Minute
-	if quoted, _ := pass(1); quoted || e.status().FixedCalm != 4*time.Minute {
-		t.Errorf("délai imposé : %v, %+v", quoted, e.status())
-	}
-	e.runner.cfg.Service.Calm = 0
-	if quoted, _ := pass(1); !quoted || e.status().FixedCalm != 0 {
-		t.Errorf("1 minute : %v, %+v", quoted, e.status())
+	if quoted, reason := pass(1); !quoted {
+		t.Errorf("1 minute : %v, %q", quoted, reason)
 	}
 }

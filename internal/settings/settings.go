@@ -97,9 +97,6 @@ type Status struct {
 	// Failures compte les passages en échec à la suite, depuis FailingSince.
 	Failures     int       `json:"failures,omitempty"`
 	FailingSince time.Time `json:"failing_since,omitzero"`
-	// FixedCalm est le délai sans modification imposé au service par -calm
-	// ou NOTIUM_BG_CALM ; nul, celui des réglages s'applique.
-	FixedCalm time.Duration `json:"fixed_calm,omitempty"`
 }
 
 // ReadStatus lit l'état [path] ; un fichier absent donne un état vide.

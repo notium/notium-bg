@@ -45,7 +45,7 @@ func TestWindowsInstallerIsUTF8WithBOM(t *testing.T) {
 
 // Demande de Bertrand du 22/12/2026 : la désinstallation supprime la clé SSH
 // de Notium BG, sous le nom que lui donne sshkey.
-func TestWindowsUninstallRemovesTheSSHKeyAndModels(t *testing.T) {
+func TestWindowsUninstallRemovesTheSSHKeyAndData(t *testing.T) {
 	path, err := sshkey.DefaultPath("notium-bg")
 	if err != nil {
 		t.Fatal(err)
@@ -59,9 +59,10 @@ func TestWindowsUninstallRemovesTheSSHKeyAndModels(t *testing.T) {
 			t.Errorf("%s pas supprimé", name)
 		}
 	}
-	// Demande de Bertrand du 22/12/2026 : les modèles aussi.
-	if !bytes.Contains(iss, []byte(`Type: filesandordirs; Name: "{localappdata}\notium-bg\models"`)) {
-		t.Error("modèles pas supprimés")
+	// Demande de Bertrand du 22/12/2026 : réglages, copie des notes, journal et
+	// modèles aussi.
+	if !bytes.Contains(iss, []byte("Type: filesandordirs; Name: \"{localappdata}\\notium-bg\"\n")) {
+		t.Error("données pas supprimées")
 	}
 }
 
