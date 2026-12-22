@@ -83,6 +83,9 @@ Filename: "{app}\notium-bg.exe"; Parameters: "run"; Flags: nowait
 Filename: "{app}\notium-bg.exe"; Parameters: "fenetre"; Description: "Ouvrir Notium BG pour associer le dépôt des notes"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
+; Modèles de transcription (3 Go), téléchargés de nouveau à la réinstallation.
+; Une mise à jour ne passe pas par ici.
+Type: filesandordirs; Name: "{localappdata}\notium-bg\models"
 ; Clé SSH de Notium BG (sshkey.DefaultPath) et sa configuration, retirées avec
 ; lui ; les autres clés restent. Une mise à jour ne passe pas par ici.
 Type: files; Name: "{%USERPROFILE}\.ssh\notium_bg"
@@ -111,7 +114,7 @@ begin
 end;
 
 { Les modèles restent dans le même dossier que ceux lus par notium-bg.exe
-  (modelsDir), hors de l'application : une désinstallation les garde. }
+  (modelsDir), hors de l'application : une mise à jour les garde. }
 function Modeles(Nom: String): String;
 begin
   Result := ExpandConstant('{localappdata}\notium-bg\models\') + Nom;

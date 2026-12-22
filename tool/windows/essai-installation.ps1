@@ -166,6 +166,7 @@ if (Test-Path $app) {
 Verifier (-not (Test-Path $app)) 'application retirée'
 Verifier (@(Get-Process notium-bg -ErrorAction SilentlyContinue).Count -eq 0) 'service arrêté'
 Verifier ($null -eq (Get-ItemProperty $cleRun).'Notium BG') 'démarrage automatique retiré'
-Verifier ((Test-Path "$donnees\models\ggml-large-v3.bin") -and (Test-Path "$donnees\reglages.json")) 'modèles et réglages gardés'
+Verifier (-not (Test-Path "$donnees\models")) 'modèles supprimés'
+Verifier (Test-Path "$donnees\reglages.json") 'réglages gardés'
 Verifier (@(Get-ChildItem "$env:USERPROFILE\.ssh" -Filter '*notium_bg*').Count -eq 0) 'clé SSH de Notium BG supprimée'
 Verifier (Test-Path "$env:USERPROFILE\.ssh\id_essai") 'autres clés gardées'
