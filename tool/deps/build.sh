@@ -99,7 +99,14 @@ esac
   "-DVulkan_INCLUDE_DIR=$entetes" "-DGGML_VULKAN_SPIRV_INCLUDE_DIR=$entetes" -DVulkan_LIBRARY=vulkan-1
   -DVulkan_GLSLC_EXECUTABLE="$(command -v glslc)"
   "-DGGML_VULKAN_SHADERS_GEN_TOOLCHAIN=$build/hote.cmake"
-  "-DCMAKE_C_FLAGS=-include $root/tool/deps/mingw.h")
+  # En compilation croisée, ggml coupe d'office les instructions vectorielles,
+  # et la transcription devient plusieurs fois plus lente. L'installateur
+  # vérifie AVX2 (notium-bg.iss).
+  -DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_BMI2=ON -DGGML_FMA=ON -DGGML_F16C=ON
+  # Sous Windows, GCC n'aligne pas la pile sur 32 octets : sans l'option de
+  # l'assembleur, ces instructions feraient planter le programme.
+  "-DCMAKE_C_FLAGS=-include $root/tool/deps/mingw.h -Wa,-muse-unaligned-vector-move"
+  "-DCMAKE_CXX_FLAGS=-Wa,-muse-unaligned-vector-move")
 cmake -S "$deps/src/whisper.cpp" -B "$build/whisper.cpp" "${whisper_opts[@]}" > "$deps/whisper-cmake.log"
 cmake --build "$build/whisper.cpp" -j "$jobs" > "$deps/whisper-build.log"
 cmake --install "$build/whisper.cpp" > /dev/null

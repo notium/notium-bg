@@ -82,6 +82,9 @@ Filename: "{app}\notium-bg.exe"; Parameters: "fenetre"; Description: "Ouvrir Not
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\git"
+; Créé par PrepareToInstall, avant l'installation : Inno Setup ne le retire pas
+; de lui-même.
+Type: dirifempty; Name: "{app}"
 
 [Code]
 var

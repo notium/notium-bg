@@ -97,8 +97,11 @@ $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
 
 $debut = Get-Date
 $r = Lancer $exe 'run', '-once', '-repo', "`"$distant`"", '-state', "`"$etat`""
-Write-Host ("transcrit en {0:n0} s" -f ((Get-Date) - $debut).TotalSeconds)
+$duree = ((Get-Date) - $debut).TotalSeconds
+Write-Host ("transcrit en {0:n0} s" -f $duree)
 Verifier ($r.Code -eq 0) "passage réussi $($r.Texte)"
+# Sans les instructions AVX2 (tool/deps/build.sh), il fallait 817 s.
+Verifier ($duree -lt 400) 'instructions rapides du processeur utilisées'
 $r = Lancer $exe 'taches', '-state', "`"$etat`""
 Write-Host $r.Texte
 
@@ -134,8 +137,12 @@ Verifier ($null -ne $apres -and $apres.ProcessId -ne $avant) 'service redémarr�
 Verifier ((Get-Content "$donnees\reglages.json" -Raw) -match '"calm_minutes": 5') 'réglages gardés'
 
 Write-Host '== Désinstallation'
-Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
+Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', "/LOG=`"$travail\retrait.log`"" -Wait
 foreach ($i in 1..20) { if (Test-Path $app) { Start-Sleep 1 } }
+if (Test-Path $app) {
+  Get-ChildItem $app -Recurse | Select-Object -First 30 -ExpandProperty FullName
+  Get-Content "$travail\retrait.log" -Tail 60
+}
 Verifier (-not (Test-Path $app)) 'application retirée'
 Verifier (@(Get-Process notium-bg -ErrorAction SilentlyContinue).Count -eq 0) 'service arrêté'
 Verifier ($null -eq (Get-ItemProperty $cleRun).'Notium BG') 'démarrage automatique retiré'
