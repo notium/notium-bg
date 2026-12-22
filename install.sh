@@ -61,7 +61,8 @@ Options :
                      dépôt associé et entrée du menu à part, logo bleu ; les
                      deux éditions tournent en même temps. Par défaut, branche
                      main ; les modèles sont partagés avec Notium BG
-  --desinstaller     retire la commande, le service et l'entrée du menu ;
+  --desinstaller     retire la commande, le service, l'entrée du menu et la
+                     clé SSH de Notium BG (~/.ssh/notium_bg) ;
                      garde les modèles, les réglages et les transcriptions
   --aide             cette aide
 AIDE
@@ -116,6 +117,11 @@ else
   edition=
 fi
 config_dir=$HOME/.config/$nom
+state_home=${XDG_STATE_HOME:-$HOME/.local/state}
+case $state_home in /*) ;; *) state_home=$HOME/.local/state ;; esac
+# Clé SSH réservée à cette édition, sous le nom que lui donne notium-bg
+# cle-ssh (internal/sshkey) : ~/.ssh/notium_bg ou ~/.ssh/notium_bg_dev.
+cle_ssh=$HOME/.ssh/${nom//-/_}
 source_geree=$data_home/$nom/source
 
 # Chemin absolu : un nom seul (« notium-bg ») serait sinon cherché dans le
@@ -138,13 +144,16 @@ desinstaller_tout() {
   fi
   rm -f "$unit_dir/$nom.service" "$bin_dir/$nom" "$apps_dir/$app_id.desktop"
   rm -f "$icons_dir"/*/apps/"$app_id.png" "$icons_dir/scalable/apps/$app_id.svg"
+  rm -f "$cle_ssh" "$cle_ssh.pub"
+  rm -rf "$state_home/$nom/ssh"
   if systemd_ok; then systemctl --user daemon-reload || true; fi
-  info "Commande, service et entrée du menu retirés."
+  info "Commande, service, entrée du menu et clé SSH $cle_ssh retirés."
+  info "Si vous aviez ajouté cette clé à GitHub, retirez-la aussi de votre compte."
   info "Gardés, à supprimer à la main si besoin :"
   info "  modèles : $models_dir"
   info "  clone d'installation : $source_geree"
   info "  réglages : $config_dir"
-  info "  clone des notes, état des transcriptions, journal : ${XDG_STATE_HOME:-$HOME/.local/state}/$nom"
+  info "  clone des notes, état des transcriptions, journal : $state_home/$nom"
 }
 
 if [ "$desinstaller" = 1 ]; then
@@ -406,6 +415,23 @@ command -v gtk-update-icon-cache > /dev/null && gtk-update-icon-cache -q -f -t "
 command -v update-desktop-database > /dev/null && update-desktop-database -q "$apps_dir" 2> /dev/null || true
 info "Entrée du menu : « $titre »"
 
+# Avant le service, qui s'en sert dès son démarrage. Une clé existante est
+# réutilisée. Sans clé, le service se sert de celles de l'utilisateur : un
+# échec ici n'arrête donc pas l'installation. Les versions jusqu'à la 0.4.1 ne
+# connaissent pas cette commande et n'affichent rien.
+etape "Clé SSH"
+cle_publique=$("$bin_dir/$nom" cle-ssh) || cle_publique=
+case $cle_publique in
+  ssh-*)
+    info "Clé de $titre : $cle_ssh"
+    info "Pour l'afficher de nouveau : $bin_dir/$nom cle-ssh"
+    ;;
+  *)
+    cle_publique=
+    info "Pas de clé réservée à $titre : il utilisera vos clés SSH."
+    ;;
+esac
+
 etape "Service"
 if systemd_ok; then
   systemctl --user daemon-reload
@@ -432,10 +458,23 @@ case ":$PATH:" in
   *":$bin_dir:"*) ;;
   *) info "Ajoutez $bin_dir à votre PATH (ou ouvrez une nouvelle session) pour lancer $nom directement." ;;
 esac
-if [ ! -s "$config_dir/reglages.json" ]; then
-  info "Associez maintenant le dépôt des notes : touche Super, puis « $titre »"
-  info "(ou $bin_dir/$nom fenetre)."
-  [ "$dev" = 0 ] || info "Choisissez un autre dépôt que celui de Notium BG : les deux éditions écriraient sinon dans les mêmes notes."
-fi
 info "État du service : systemctl --user status $nom"
 info "Mise à jour : relancer la même commande d'installation."
+if [ ! -s "$config_dir/reglages.json" ]; then
+  if [ -n "$cle_publique" ]; then
+    etape "Il reste trois étapes"
+    info "1. Copiez la clé SSH de $titre : toute la ligne ci-dessous"
+    info "   (triple clic dessus, puis Ctrl+Maj+C)."
+    # Sans retrait, pour que le triple clic ne prenne que la clé.
+    printf '\n%s\n\n' "$cle_publique"
+    info "2. Ajoutez-la à votre compte GitHub : ouvrez https://github.com/settings/ssh/new,"
+    info "   collez-la dans « Key », puis « Add SSH key »."
+    info "3. Associez maintenant le dépôt des notes : touche Super, puis « $titre »"
+    info "   (ou $bin_dir/$nom fenetre)."
+    info "La fenêtre montre aussi la clé, avec les boutons « Copier la clé » et « Ouvrir GitHub »."
+  else
+    info "Associez maintenant le dépôt des notes : touche Super, puis « $titre »"
+    info "(ou $bin_dir/$nom fenetre)."
+  fi
+  [ "$dev" = 0 ] || info "Choisissez un autre dépôt que celui de Notium BG : les deux éditions écriraient sinon dans les mêmes notes."
+fi

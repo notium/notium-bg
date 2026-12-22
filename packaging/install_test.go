@@ -367,3 +367,56 @@ func TestInstallScriptPassesShellcheck(t *testing.T) {
 		t.Errorf("shellcheck : %v\n%s", err, out)
 	}
 }
+
+// fakeKeyBinary répond à cle-ssh comme notium-bg : il crée la clé si elle
+// n'existe pas.
+const fakeKeyBinary = `#!/bin/sh
+case "$1" in
+  cle-ssh)
+    mkdir -p "$HOME/.ssh"
+    [ -e "$HOME/.ssh/notium_bg" ] || echo privée > "$HOME/.ssh/notium_bg"
+    echo "ssh-ed25519 AAAA notium_bg" | tee "$HOME/.ssh/notium_bg.pub" ;;
+  *) echo "notium-bg 0.5.0" ;;
+esac
+`
+
+// Demande de Bertrand du 22/12/2026 : comme sous Windows, l'installation crée
+// la clé SSH de Notium BG, une mise à jour la garde et la désinstallation la
+// supprime, sans toucher aux autres.
+func TestInstallCreatesAndRemovesTheSSHKey(t *testing.T) {
+	e := newEnv(t)
+	write(t, e.binary, fakeKeyBinary, 0o755)
+	out := e.run(t, "--binaire", e.binary, "--sans-modeles")
+	// La clé est seule sur sa ligne, facile à copier, avec la marche à suivre.
+	for _, want := range []string{"1. Copiez la clé SSH", "\nssh-ed25519 AAAA notium_bg\n", "2. Ajoutez-la à votre compte GitHub : ouvrez https://github.com/settings/ssh/new", "3. Associez maintenant le dépôt des notes", "bin/notium-bg cle-ssh"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("%q attendu, sortie :\n%s", want, out)
+		}
+	}
+	key := filepath.Join(e.home, ".ssh/notium_bg")
+	other := filepath.Join(e.home, ".ssh/id_ed25519")
+	devKey := filepath.Join(e.home, ".ssh/notium_bg_dev")
+	write(t, key, "déjà acceptée", 0o600)
+	write(t, other, "autre", 0o600)
+	write(t, devKey, "dev", 0o600)
+	e.run(t, "--binaire", e.binary, "--sans-modeles")
+	if b, _ := os.ReadFile(key); string(b) != "déjà acceptée" {
+		t.Errorf("clé remplacée par la mise à jour : %q", b)
+	}
+
+	e.run(t, "--desinstaller")
+	if exists(t, key) || exists(t, key+".pub") {
+		t.Error("clé gardée après la désinstallation")
+	}
+	if !exists(t, other) || !exists(t, devKey) {
+		t.Error("autre clé supprimée")
+	}
+}
+
+// Une version sans la commande cle-ssh s'installe encore.
+func TestInstallOfAVersionWithoutSSHKey(t *testing.T) {
+	e := newEnv(t)
+	if out := e.run(t, "--binaire", e.binary, "--sans-modeles"); !strings.Contains(out, "il utilisera vos clés SSH") {
+		t.Errorf("sortie :\n%s", out)
+	}
+}

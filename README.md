@@ -18,27 +18,23 @@ Le script :
 2. prend la dernière version publiée dans son propre clone du dépôt (`~/.local/share/notium-bg/source`) ;
 3. compile libopus et whisper.cpp, avec la carte graphique (Vulkan) si le poste en a une, lance les tests, puis construit `notium-bg` ; rien n'est installé si un test échoue ;
 4. télécharge les modèles (Whisper large-v3, 2,9 Go, et le modèle de détection de la parole) et vérifie leur empreinte SHA-256 ;
-5. installe la commande dans `~/.local/bin`, le service utilisateur systemd et l'entrée « Notium BG » du menu des applications, puis démarre ou redémarre le service.
+5. installe la commande dans `~/.local/bin`, crée sa [clé SSH](#clé-ssh), installe le service utilisateur systemd et l'entrée « Notium BG » du menu des applications, puis démarre ou redémarre le service.
 
 Une mise à jour garde les réglages, le dépôt associé, les modèles et l'état des transcriptions. Ensuite, ouvrez « Notium BG » (touche Super) pour associer le dépôt des notes.
 
 Le script est prévu pour Ubuntu 26.04 LTS et pour Linux Mint 27 (bureau Cinnamon, sur la base d'Ubuntu 26.04) : Linux Mint prend ses paquets chez Ubuntu et démarre lui aussi avec systemd, si bien que l'installation, le service utilisateur et l'entrée du menu sont les mêmes ; sous Cinnamon, la touche Super ouvre le menu, où « Notium BG » se trouve dans Accessoires. Le script affiche le système trouvé et prévient s'il ne s'agit ni d'Ubuntu ni d'un système bâti dessus.
 
-Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v0.4.1` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour retirer la commande, le service et l'entrée du menu (les modèles, réglages et transcriptions restent).
+Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v0.4.1` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour retirer la commande, le service, l'entrée du menu et la clé SSH (les modèles, réglages et transcriptions restent).
 
 ## Installation (Windows 10 ou 11)
 
 1. Téléchargez `notium-bg-X.Y.Z-windows-setup.exe` dans la [dernière version publiée](https://github.com/notium/notium-bg/releases/latest), puis lancez-le. Il n'est pas signé : Windows affiche « Windows a protégé votre ordinateur » ; choisissez « Informations complémentaires », puis « Exécuter quand même ».
 2. L'installateur ne demande pas de droits d'administrateur. Il installe Notium BG pour votre compte, télécharge ses dépendances et vérifie leur empreinte SHA-256 : les modèles de transcription (2,9 Go) et [Git pour Windows](https://gitforwindows.org) (édition MinGit, réservée à Notium BG : un Git déjà installé n'est ni utilisé ni modifié). Prévoyez 7 Go libres pendant l'installation.
-3. Le service démarre aussitôt, puis à chaque ouverture de session, sans fenêtre. Ouvrez « Notium BG » dans le menu Démarrer pour associer le dépôt des notes.
-
-L'installateur crée une clé SSH réservée à Notium BG, sans phrase de passe : `C:\Users\<vous>\.ssh\notium_bg`. Si elle existe déjà, elle est réutilisée : une mise à jour ne demande pas de l'ajouter de nouveau à GitHub. La fenêtre la montre quand vous associez le dépôt : « Copier la clé », puis « Ouvrir GitHub » pour l'ajouter à votre compte (ou, pour la limiter au dépôt des notes, dans Settings → Deploy keys de ce dépôt, en cochant « Allow write access »). Vos autres clés ne sont pas modifiées, et servent aussi si le dépôt les accepte.
-
-GitHub est reconnu d'office. Pour un autre serveur, connectez-vous-y une fois depuis PowerShell (`ssh -T git@serveur`) et répondez « yes » après avoir vérifié son empreinte.
+3. Le service démarre aussitôt, puis à chaque ouverture de session, sans fenêtre. Ouvrez « Notium BG » dans le menu Démarrer pour associer le dépôt des notes, avec la [clé SSH](#clé-ssh) que l'installateur a créée.
 
 Il faut un processeur 64 bits avec les instructions AVX2 (la plupart depuis 2013). La carte graphique sert si son pilote prend en charge Vulkan ; sinon la transcription utilise le processeur, bien plus lentement.
 
-Mise à jour : lancez l'installateur de la nouvelle version ; les réglages, les modèles et l'état des transcriptions sont gardés. Désinstallation : Paramètres → Applications ; la clé SSH de Notium BG est supprimée du poste (retirez-la aussi de votre compte GitHub) ; les modèles, réglages et transcriptions restent dans `%LOCALAPPDATA%\notium-bg`, à supprimer à la main si besoin.
+Mise à jour : lancez l'installateur de la nouvelle version ; les réglages, les modèles et l'état des transcriptions sont gardés. Désinstallation : Paramètres → Applications ; sa clé SSH est supprimée ; les modèles, réglages et transcriptions restent dans `%LOCALAPPDATA%\notium-bg`, à supprimer à la main si besoin.
 
 Différences avec Linux :
 
@@ -46,6 +42,16 @@ Différences avec Linux :
 - Si le service est arrêté, la fenêtre propose un bouton « Démarrer ». Il n'est pas relancé tout seul après une panne, seulement à la prochaine ouverture de session.
 - Une note ou un dossier dont le nom est interdit par Windows (`:`, `?`, `"`…) empêche la récupération du dépôt.
 - Notium BG dev n'a pas d'installateur pour Windows.
+
+## Clé SSH
+
+L'installation crée une clé SSH réservée à Notium BG, sans phrase de passe : `.ssh/notium_bg`, dans votre dossier personnel (`notium_bg_dev` pour Notium BG dev). Si elle existe déjà, elle est réutilisée : une mise à jour ne demande pas de l'ajouter de nouveau à GitHub. La désinstallation la supprime du poste ; retirez-la aussi de votre compte GitHub.
+
+Sous Linux, le script affiche la clé à la fin de l'installation, avec la marche à suivre pour la copier et l'ajouter à GitHub ; `~/.local/bin/notium-bg cle-ssh` l'affiche de nouveau.
+
+La fenêtre montre cette clé quand vous associez le dépôt : « Copier la clé », puis « Ouvrir GitHub » pour l'ajouter à votre compte. Pour la limiter au dépôt des notes, ajoutez-la plutôt dans Settings → Deploy keys de ce dépôt, en cochant « Allow write access ».
+
+Vos autres clés, votre agent SSH et votre `.ssh/config` ne sont pas modifiés, et servent encore si le dépôt les accepte. GitHub est reconnu d'office ; pour un autre serveur, connectez-vous-y une fois (`ssh -T git@serveur`) et répondez « yes » après avoir vérifié son empreinte.
 
 ## Notium BG dev
 
@@ -59,6 +65,7 @@ Notium BG dev est une seconde installation, pour essayer une version en cours de
 | Service systemd | `notium-bg.service` | `notium-bg-dev.service` |
 | Réglages, dépôt associé | `~/.config/notium-bg/` | `~/.config/notium-bg-dev/` |
 | Clone des notes, état, journal | `~/.local/state/notium-bg/` | `~/.local/state/notium-bg-dev/` |
+| Clé SSH | `~/.ssh/notium_bg` | `~/.ssh/notium_bg_dev` |
 | Modèles | `~/.local/share/notium-bg/models/` | les mêmes |
 
 Installation et mise à jour, par défaut depuis la branche `main` :
@@ -117,6 +124,7 @@ cp bench-data/models/ggml-large-v3.bin bench-data/models/ggml-silero-v6.2.0.bin 
 mkdir -p ~/.config/notium-bg ~/.config/systemd/user
 cp packaging/systemd/notium-bg.env.exemple ~/.config/notium-bg/notium-bg.env   # facultatif : réglages avancés
 cp packaging/systemd/notium-bg.service ~/.config/systemd/user/
+~/.local/bin/notium-bg cle-ssh   # crée la clé SSH et l'affiche
 systemctl --user daemon-reload
 systemctl --user enable --now notium-bg
 ```
@@ -145,7 +153,7 @@ L'icône est le logo de Notium, repris de `logos/linux/` du dépôt `notium` (to
 
 `notium-bg run -once` fait un seul passage (avec `-repo <adresse>` pour un autre dépôt que celui de la fenêtre) au premier plan, pratique pour un premier essai. `notium-bg taches` affiche l'état des transcriptions (à faire, en cours, en attente d'une note calme, terminée, en échec, abandonnée).
 
-Le dépôt est cloné dans `~/.local/state/notium-bg/depot`, un clone propre à Notium BG. La clé SSH doit servir sans invite (agent SSH de la session, ou clé déclarée dans `~/.ssh/config`) ; en cas d'échec, la fenêtre l'affiche en bandeau rouge avec la réponse de git, et `notium-bg run -once` l'écrit. Une clé prise dans l'agent du trousseau GNOME n'est pas toujours disponible pour le service (juste après l'ouverture de session, par exemple) : une clé dédiée sans phrase de passe, déclarée dans `~/.ssh/config` sous un alias d'hôte (`Host github-notium-bg`, adresse `git@github-notium-bg:moi/mes-notes.git`), l'évite.
+Le dépôt est cloné dans `~/.local/state/notium-bg/depot`, un clone propre à Notium BG. Le service se sert de la [clé SSH](#clé-ssh) créée à l'installation, ou d'une autre qui marche sans invite ; en cas d'échec, la fenêtre l'affiche en bandeau rouge avec la réponse de git, et `notium-bg run -once` l'écrit.
 
 ## Banc d'essai
 

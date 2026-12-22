@@ -1,6 +1,6 @@
 // Package sshkey crée la clé SSH réservée à Notium BG, sans phrase de passe,
-// et la configuration de ssh qui l'utilise. L'installateur Windows s'en sert
-// (notium-bg cle-ssh), pour que l'utilisateur n'ait rien à taper.
+// et la configuration de ssh qui l'utilise. Les installateurs Linux et
+// Windows s'en servent (notium-bg cle-ssh), pour que l'utilisateur n'ait rien à taper.
 //
 // Les autres clés de ~/.ssh ne sont ni modifiées ni remplacées, et servent
 // encore si le dépôt les accepte.
@@ -41,7 +41,8 @@ github.com ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+V
 type Key struct {
 	// Path est la clé privée. Son nom suit une convention fixe (DefaultPath) :
 	// une mise à jour retrouve la même clé, déjà acceptée par le dépôt des
-	// notes. La désinstallation la supprime (packaging/windows/notium-bg.iss).
+	// notes. La désinstallation la supprime (install.sh,
+	// packaging/windows/notium-bg.iss).
 	Path string
 	// Dir est le dossier privé de Notium BG où écrire la configuration de ssh.
 	Dir string
@@ -125,7 +126,8 @@ func (k Key) config() string {
 		"IdentityFile ~/.ssh/id_ed25519\n" +
 		"IdentityFile ~/.ssh/id_ecdsa\n" +
 		"IdentityFile ~/.ssh/id_rsa\n" +
-		"UserKnownHostsFile ~/.ssh/known_hosts " + quote(filepath.Join(k.Dir, hostsName)) + "\n"
+		"UserKnownHostsFile ~/.ssh/known_hosts " + quote(filepath.Join(k.Dir, hostsName)) + "\n" +
+		"Include /etc/ssh/ssh_config\n" // Que ssh ne lit plus de lui-même avec -F.
 }
 
 // read rend la ligne de clé publique contenue dans la clé privée, et refuse
