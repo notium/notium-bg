@@ -21,10 +21,10 @@ set -euo pipefail
 DEPOT_URL=${NOTIUM_BG_DEPOT_URL:-https://github.com/notium/notium-bg.git}
 
 # Modèles téléchargés à l'installation, vérifiés par leur empreinte SHA-256
-# (celle que Hugging Face publie pour chaque fichier).
-MODELE_URL=https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3.bin
+# Ils viennent de la release modeles-1 de ce dépôt (tool/modeles/publier.sh),
+# où Whisper large-v3 est en deux parties : GitHub limite un fichier à 2 Gio.
+MODELES_URL=https://github.com/notium/notium-bg/releases/download/modeles-1
 MODELE_SHA256=64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2
-VAD_URL=https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin
 VAD_SHA256=2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987
 
 data_home=${XDG_DATA_HOME:-$HOME/.local/share}
@@ -328,16 +328,33 @@ info "$nouvelle"
 
 # --- Modèles -------------------------------------------------------------------
 
-telecharger() { # url fichier algorithme empreinte
-  local url=$1 dest=$2 algo=$3 attendu=$4
+# Télécharge un modèle, en une ou plusieurs parties mises bout à bout. Un
+# téléchargement interrompu reprend où il en était, partie par partie.
+telecharger() { # fichier empreinte adresse…
+  local dest=$1 attendu=$2 url partie obtenu
+  local parties=()
+  shift 2
   if [ -s "$dest" ]; then
     info "$(basename "$dest") : déjà présent."
     return
   fi
   info "Téléchargement de $(basename "$dest")…"
-  curl -fL --retry 3 --continue-at - --progress-bar -o "$dest.part" "$url"
-  local obtenu
-  obtenu=$("${algo}sum" "$dest.part" | cut -d' ' -f1)
+  for url in "$@"; do
+    partie=$(dirname "$dest")/.${url##*/}
+    if [ ! -s "$partie" ]; then
+      curl -fL --retry 3 --continue-at - --progress-bar -o "$partie.part" "$url"
+      mv "$partie.part" "$partie"
+    fi
+    parties+=("$partie")
+  done
+  # Les parties suivantes s'ajoutent à la première : pas de seconde copie
+  # complète sur le disque.
+  mv "${parties[0]}" "$dest.part"
+  for partie in "${parties[@]:1}"; do
+    cat "$partie" >> "$dest.part"
+    rm -f "$partie"
+  done
+  obtenu=$(sha256sum "$dest.part" | cut -d' ' -f1)
   if [ "$obtenu" != "$attendu" ]; then
     rm -f "$dest.part"
     erreur "empreinte inattendue pour $(basename "$dest") ($obtenu)"
@@ -348,9 +365,10 @@ telecharger() { # url fichier algorithme empreinte
 if [ "$modeles" = 1 ]; then
   etape "Modèles de transcription ($models_dir)"
   mkdir -p "$models_dir"
-  telecharger "$VAD_URL" "$models_dir/ggml-silero-v6.2.0.bin" sha256 "$VAD_SHA256"
+  telecharger "$models_dir/ggml-silero-v6.2.0.bin" "$VAD_SHA256" "$MODELES_URL/ggml-silero-v6.2.0.bin"
   if [ ! -s "$models_dir/ggml-large-v3.bin" ]; then info "Whisper large-v3 : 2,9 Go, cela peut prendre un moment."; fi
-  telecharger "$MODELE_URL" "$models_dir/ggml-large-v3.bin" sha256 "$MODELE_SHA256"
+  telecharger "$models_dir/ggml-large-v3.bin" "$MODELE_SHA256" \
+    "$MODELES_URL/ggml-large-v3.bin.partie-1" "$MODELES_URL/ggml-large-v3.bin.partie-2"
 fi
 
 # --- Installation ------------------------------------------------------------
