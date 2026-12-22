@@ -21,6 +21,8 @@ Droits d'auteur des dépendances sous cette licence
 =============================================================
 
 whisper.cpp, version 1.9.6-dev+c331e9c : Copyright (c) 2023-2026 The ggml authors
+Whisper large-v3 (modèle distribué dans la release modeles-1) : Copyright (c) 2022 OpenAI
+Silero VAD (modèle distribué dans la release modeles-1), version 6.2.0 : Copyright (c) 2020-present Silero Team
 github.com/BurntSushi/toml, version v1.6.0 : Copyright (c) 2013 TOML authors
 github.com/anthonynsimon/bild, version v0.14.0 : Copyright (c) 2021 Anthony Najjar Simon
 github.com/clipperhouse/uax29/v2, version v2.2.0 : Copyright (c) 2020 Matt Sherman

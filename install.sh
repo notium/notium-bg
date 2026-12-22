@@ -311,7 +311,8 @@ if [ -z "$binaire" ]; then
   fi
 
   etape "Construction de $nom"
-  v=$(git describe --tags --always --dirty 2> /dev/null || echo dev)
+  # Seules les étiquettes de version comptent, pas celle des modèles (modeles-1).
+  v=$(git describe --tags --match 'v[0-9]*' --always --dirty 2> /dev/null || echo dev)
   v=${v#v}
   go build -trimpath -ldflags "-X main.version=$v -X main.edition=$edition" -o "$tmp/$nom" ./cmd/notium-bg
   binaire=$tmp/$nom
