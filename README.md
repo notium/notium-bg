@@ -135,6 +135,17 @@ Pour vos propres enregistrements : un dossier où chaque `.ogg` (ou `.wav`) a sa
 
 Le journal est écrit dans `$XDG_STATE_HOME/notium-bg/journal` (par défaut `~/.local/state/notium-bg/journal`) : un fichier par jour, 7 jours, 1 Mo au plus par fichier, jamais de contenu ni de nom de note.
 
+## Synchronisation des forks
+
+Chaque lundi, [« Synchroniser les forks »](.github/workflows/forks.yml) lit les versions publiées par la source de chaque fork de Notium et de Notium BG ([`tool/forks/forks.tsv`](tool/forks/forks.tsv)) et envoie dans le fork le tag de la plus haute version **stable, vue depuis au moins 10 jours**. L'âge se compte depuis la première observation, notée dans la branche `forks-releve`, car la date d'un commit ou d'un tag peut être falsifiée. Avec un passage par semaine, une version arrive donc au bout de 14 jours environ.
+
+- Une version retirée par sa source pendant ce délai n'est jamais prise.
+- Un tag déplacé repart à zéro et fait échouer l'exécution ; un tag déjà présent dans un fork n'est jamais remplacé.
+- Les branches des forks ne changent pas, et les versions utilisées non plus : une issue annonce les versions apportées, à adopter ou non.
+- La source de `git2dart` n'étiquette plus ses versions : ce fork reste suivi à la main.
+
+L'envoi demande le secret `FORKS_TOKEN` : un [jeton à portée limitée](https://github.com/settings/personal-access-tokens/new) donnant accès aux seuls forks, avec les droits « Contents » et « Workflows » en écriture. Sans lui, les versions sont seulement relevées. Les GitHub Actions doivent rester désactivées dans les forks, sinon un tag reçu pourrait y lancer les workflows de la source.
+
 ## Organisation du dépôt
 
 | Chemin | Contenu |
@@ -157,6 +168,7 @@ Le journal est écrit dans `$XDG_STATE_HOME/notium-bg/journal` (par défaut `~/.
 | `cmd/notium-bench/` | Banc d'essai |
 | `tool/deps/` | Compilation des bibliothèques C depuis les copies sous `notium` |
 | `tool/sbom/` | Génération et vérification du SBOM |
+| `tool/forks/` | Synchronisation hebdomadaire des forks avec leur source |
 | `licenses/` | Texte de chaque licence tierce, suivi des droits d'auteur |
 | `SBOM.csv` | Dépendances embarquées : nom, version, licence (SPDX) |
 | `vendor/` | Copie du code source de toutes les dépendances Go |

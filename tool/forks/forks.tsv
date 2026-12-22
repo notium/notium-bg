@@ -1,0 +1,26 @@
+# Forks sous l'organisation notium, synchronisés chaque semaine avec leur
+# source par tool/forks. Un même fork peut fournir plusieurs paquets.
+# Étiquette : forme des tags de version dans la source ; « - » si la source
+# n'étiquette pas ses versions (suivi à la main).
+# paquet	source	fork	étiquette
+fyne	fyne-io/fyne	fyne	v{version}
+opus	xiph/opus	opus	v{version}
+whisper.cpp	ggml-org/whisper.cpp	whisper.cpp	v{version}
+cryptography	dint-dev/cryptography	cryptography	cryptography-v{version}
+ffi	dart-lang/native	dart-lang-native	ffi-v{version}
+flutter_lints	flutter/packages	flutter-packages	flutter_lints-v{version}
+flutter_markdown_plus	foresightmobile/flutter_markdown_plus	flutter_markdown_plus	v{version}
+flutter_secure_storage	mogol/flutter_secure_storage	flutter_secure_storage	flutter_secure_storage-v{version}
+git2dart	DartGit-dev/git2dart	git2dart	-
+image	brendan-duncan/image	image	v{version}
+image_picker	flutter/packages	flutter-packages	image_picker-v{version}
+intl	dart-lang/i18n	dart-lang-i18n	intl-v{version}
+just_audio	ryanheise/just_audio	just_audio	just_audio-v{version}
+markdown	dart-lang/tools	dart-lang-tools	markdown-v{version}
+material_ui	flutter/packages	flutter-packages	material_ui-v{version}
+path	dart-lang/core	dart-lang-core	path-v{version}
+path_provider	flutter/packages	flutter-packages	path_provider-v{version}
+pdf	DavBfr/dart_pdf	dart_pdf	pdf-{version}
+record	llfbandit/record	record	{version}
+sqlite3	simolus3/sqlite3.dart	sqlite3.dart	sqlite3-{version}
+yaml	dart-lang/tools	dart-lang-tools	yaml-v{version}
