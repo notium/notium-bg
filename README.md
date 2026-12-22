@@ -173,6 +173,7 @@ L'envoi demande le secret `FORKS_TOKEN` : un [jeton à portée limitée](https:/
 | `licenses/` | Texte de chaque licence tierce, suivi des droits d'auteur |
 | `SBOM.csv` | Dépendances embarquées : nom, version, licence (SPDX) |
 | `vendor/` | Copie du code source de toutes les dépendances Go |
+| `AGENTS.md` | Consignes pour les assistants de code (`CLAUDE.md` l'importe) |
 
 ## Dépendances
 
