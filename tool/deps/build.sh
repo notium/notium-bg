@@ -18,7 +18,7 @@ deps=${NOTIUM_DEPS:-$root/third_party}
 cible=${CIBLE:-}
 gpu=${GPU:-}
 native=${NATIVE:-1}
-ar=ar
+ar="ar"
 cible_opts=()
 case $cible in
   '') prefix=$deps/install build=$deps/build ;;

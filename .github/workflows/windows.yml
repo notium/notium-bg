@@ -126,6 +126,16 @@ jobs:
             -Installateur "dist\windows\notium-bg-$env:VERSION-windows-setup.exe" `
             -Voix dist\windows\essai\voix.ogg -PetitModele dist\windows\essai\ggml-tiny.bin
 
+      - name: Fenêtre de suivi
+        if: ${{ !cancelled() }}
+        run: tool/windows/essai-fenetre.ps1
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: fenetre
+          path: dist/windows/fenetre.png
+          retention-days: 14
+
   publier:
     if: github.event_name == 'release'
     needs: [construire, installateur]

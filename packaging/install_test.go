@@ -363,7 +363,7 @@ func TestInstallScriptPassesShellcheck(t *testing.T) {
 	if _, err := exec.LookPath("shellcheck"); err != nil {
 		t.Skip("shellcheck absent")
 	}
-	if out, err := exec.Command("shellcheck", "../install.sh", "../tool/deps/build.sh").CombinedOutput(); err != nil {
+	if out, err := exec.Command("shellcheck", "../install.sh", "../tool/deps/build.sh", "../tool/windows/build.sh").CombinedOutput(); err != nil {
 		t.Errorf("shellcheck : %v\n%s", err, out)
 	}
 }
