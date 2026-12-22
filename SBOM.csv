@@ -34,4 +34,6 @@ Inter Symbols (police embarquée par Fyne),fyne.io/fyne/v2 v2.8.5,OFL-1.1
 Noto Sans (police embarquée par Fyne),fyne.io/fyne/v2 v2.8.5,OFL-1.1
 opus,2026-12-18+02ba31e,BSD-3-Clause
 Protocoles Wayland (embarqués par GLFW),github.com/go-gl/glfw v0.1.0-pre.2,MIT
+Silero VAD au format ggml (modèle distribué dans la release modeles-1),6.2.0,MIT
+Whisper large-v3 au format ggml (modèle distribué dans la release modeles-1),large-v3,MIT
 whisper.cpp,1.9.6-dev+c331e9c,MIT

@@ -1,0 +1,28 @@
+# Copie les modèles de transcription (Whisper large-v3, Silero VAD) dans la
+# release « modeles-1 » de ce dépôt. Lancement à la main seulement : Actions →
+# « Publier les modèles » → Run workflow. Voir tool/modeles/publier.sh.
+name: Publier les modèles
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write # créer la release
+
+concurrency: modeles
+
+jobs:
+  publier:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      # Dépôt en empreintes SHA-256 : clone direct, comme dans ci.yml.
+      - name: Checkout
+        run: |
+          git clone --no-checkout --filter=blob:none \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" .
+          git checkout --detach "$GITHUB_SHA"
+      - name: Copier les modèles
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tool/modeles/publier.sh --publier "$RUNNER_TEMP/modeles"
