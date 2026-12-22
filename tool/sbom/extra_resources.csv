@@ -15,3 +15,44 @@ Silero VAD au format ggml (modèle distribué dans la release modeles-1),6.2.0,M
 "mingw-w64 (bibliothèques liées à notium-bg.exe)",11.0.1,ZPL-2.1
 "winpthreads (mingw-w64, liée à notium-bg.exe)",11.0.1,MIT
 Inno Setup (programme d'installation pour Windows),6.7.1,LicenseRef-Inno-Setup
+# Git pour Windows, édition MinGit, embarqué dans l'installateur Windows
+# (tool/windows/build.sh). Versions : etc/package-versions.txt de l'archive.
+Git (fourni avec Git pour Windows),2.56.1.2,GPL-2.0-only
+git-extra (fourni avec Git pour Windows),1.1.729.489bfc71c,GPL-2.0-only
+rebase (fourni avec Git pour Windows),4.6.6,GPL-2.0-or-later
+bash (fourni avec Git pour Windows),5.3.020,GPL-3.0-or-later
+coreutils (fourni avec Git pour Windows),9.0,GPL-3.0-or-later
+diffutils (fourni avec Git pour Windows),3.12,GPL-3.0-or-later
+docx2txt-rs (fourni avec Git pour Windows),0.2.0,GPL-3.0-or-later
+findutils (fourni avec Git pour Windows),4.11.0,GPL-3.0-or-later
+gawk (fourni avec Git pour Windows),5.4.2,GPL-3.0-or-later
+grep (fourni avec Git pour Windows),3.12,GPL-3.0-or-later
+readline (fourni avec Git pour Windows),8.3.006,GPL-3.0-or-later
+sed (fourni avec Git pour Windows),4.10,GPL-3.0-or-later
+Bibliothèques de GCC (fourni avec Git pour Windows),16.2.0,GPL-3.0-with-GCC-exception
+gettext (libintl) (fourni avec Git pour Windows),1.0,LGPL-2.1-or-later
+libiconv (fourni avec Git pour Windows),1.19.1,LGPL-2.1-or-later
+libxcrypt (fourni avec Git pour Windows),4.5.2,LGPL-2.1-or-later
+GMP (fourni avec Git pour Windows),6.3.0,LGPL-3.0-or-later
+libidn2 (fourni avec Git pour Windows),2.3.8,LGPL-3.0-or-later
+libunistring (fourni avec Git pour Windows),1.5,LGPL-3.0-or-later
+MPFR (fourni avec Git pour Windows),4.2.2,LGPL-3.0-or-later
+msys2-runtime (Cygwin) (fourni avec Git pour Windows),3.6.12,LGPL-3.0-or-later
+ca-certificates (Mozilla) (fourni avec Git pour Windows),20261123,MPL-2.0
+OpenSSL (fourni avec Git pour Windows),4.1.0,Apache-2.0
+libfido2 (fourni avec Git pour Windows),1.17.0,BSD-2-Clause
+dash (fourni avec Git pour Windows),0.5.13.6,BSD-3-Clause
+Heimdal (fourni avec Git pour Windows),7.8.0,BSD-3-Clause
+libssh2 (fourni avec Git pour Windows),1.11.1,BSD-3-Clause
+PCRE2 (fourni avec Git pour Windows),10.49,BSD-3-Clause
+zstd (fourni avec Git pour Windows),1.6.0,BSD-3-Clause
+brotli (fourni avec Git pour Windows),1.2.1,MIT
+Expat (fourni avec Git pour Windows),2.11.0,MIT
+libcbor (fourni avec Git pour Windows),0.15.0,MIT
+libpsl (fourni avec Git pour Windows),0.21.5,MIT
+nghttp2 (fourni avec Git pour Windows),1.71.0,MIT
+curl (fourni avec Git pour Windows),8.23.0,curl
+OpenSSH (fourni avec Git pour Windows),10.6p2,SSH-OpenSSH
+SQLite (fourni avec Git pour Windows),3.54.1,blessing
+ncurses (fourni avec Git pour Windows),6.6,X11-distribute-modifications-variant
+zlib (fourni avec Git pour Windows),1.4,Zlib

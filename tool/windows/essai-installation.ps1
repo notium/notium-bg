@@ -69,6 +69,10 @@ Verifier (Test-Path "$donnees\service.json") 'état du service écrit'
 $r = Lancer $exe 'run', '-once'
 Verifier ($r.Texte -match 'utilise déjà ce dossier') 'un seul service à la fois'
 
+$r = Lancer "$app\git\cmd\git.exe" '--version'
+Verifier ($r.Texte -match '^git version \d') "Git embarqué : $($r.Texte.Trim())"
+Verifier (-not (Select-String -Quiet 'github.com/git-for-windows' (Join-Path $travail 'installation.log'))) 'Git non téléchargé'
+
 Write-Host '== Transcription, avec le Git installé seulement'
 $gitTest = (Get-Command git).Source
 $distant = Join-Path $travail 'distant.git'; $telephone = Join-Path $travail 'telephone'
@@ -141,11 +145,13 @@ Verifier (Test-Path "$telephone\$vocal.transcript.json") 'fichier de transcripti
 Write-Host '== Mise à jour pendant que le service tourne'
 '{"calm_minutes": 5}' | Set-Content -Encoding ascii "$donnees\reglages.json"
 $avant = (ServiceActif).ProcessId
+'ancien' | Set-Content "$app\git\ancien.txt" # reste d'un Git précédent
 $debut = Get-Date
 Installer
 Verifier (((Get-Date) - $debut).TotalSeconds -lt 120) 'rien de téléchargé de nouveau'
 $apres = ServiceActif
 Verifier ($null -ne $apres -and $apres.ProcessId -ne $avant) 'service redémarré'
+Verifier (-not (Test-Path "$app\git\ancien.txt") -and (Test-Path "$app\git\cmd\git.exe")) 'Git remplacé en entier'
 Verifier ((Get-Content "$donnees\reglages.json" -Raw) -match '"calm_minutes": 5') 'réglages gardés'
 Verifier ((Get-FileHash "$env:USERPROFILE\.ssh\notium_bg").Hash -eq $cle) 'clé SSH gardée'
 

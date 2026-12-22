@@ -751,3 +751,4 @@ Droits d'auteur des dépendances sous cette licence
 =============================================================
 
 Bibliothèques de GCC (libgcc, libstdc++, libgomp, liées à notium-bg.exe), version 13.2.0 : Copyright (C) Free Software Foundation, Inc.
+Bibliothèques de GCC (fourni avec Git pour Windows), version 16.2.0 : Copyright (C) Free Software Foundation, Inc.
