@@ -2,10 +2,14 @@
 # source par tool/forks. Un même fork peut fournir plusieurs paquets.
 # Étiquette : forme des tags de version dans la source ; « - » si la source
 # n'étiquette pas ses versions (suivi à la main).
-# paquet	source	fork	étiquette
+# Après (facultatif) : seules les versions plus récentes que celle-ci sont
+# prises. Sert quand le commit utilisé est déjà postérieur à cette version.
+# opus et whisper.cpp restent sur leur commit actuel jusqu'à la prochaine
+# version stable (décision de Bertrand du 22/12/2026).
+# paquet	source	fork	étiquette	après
 fyne	fyne-io/fyne	fyne	v{version}
-opus	xiph/opus	opus	v{version}
-whisper.cpp	ggml-org/whisper.cpp	whisper.cpp	v{version}
+opus	xiph/opus	opus	v{version}	1.6.1
+whisper.cpp	ggml-org/whisper.cpp	whisper.cpp	v{version}	1.9.6
 cryptography	dint-dev/cryptography	cryptography	cryptography-v{version}
 ffi	dart-lang/native	dart-lang-native	ffi-v{version}
 flutter_lints	flutter/packages	flutter-packages	flutter_lints-v{version}

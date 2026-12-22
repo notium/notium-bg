@@ -39,7 +39,7 @@ func nouveauBanc(t *testing.T) *banc {
 	b := &banc{
 		t: t, travail: filepath.Join(dir, "travail"), source: filepath.Join(dir, "source"),
 		fork: filepath.Join(dir, "fork"), releve: Releve{}, envoyer: true,
-		config: Fork{"paquet", "amont/paquet", "paquet", "v{version}"},
+		config: Fork{Paquet: "paquet", Source: "amont/paquet", Fork: "paquet", Etiquette: "v{version}"},
 	}
 	b.git("", "init", "-q", b.travail)
 	b.git("", "init", "-q", "--bare", b.source)
@@ -187,6 +187,43 @@ func TestSourceIllisibleGardeLesObservations(t *testing.T) {
 	b.verifier(b.passage(jour(7)), "", 1)
 	b.source = source
 	b.verifier(b.passage(jour(14)), "v1.0.0", 0)
+}
+
+// Signalé le 22/12/2026 : opus 1.6.1 et whisper.cpp 1.9.6, plus anciennes que
+// les commits utilisés, auraient été proposées.
+func TestVersionPlusAncienneQueLeCommitUtiliseNonProposee20261222(t *testing.T) {
+	b := nouveauBanc(t)
+	b.config.Apres = "1.6.1"
+	b.publier("v1.6.0")
+	b.publier("v1.6.1")
+	b.passage(jour(0))
+	bilan := b.passage(jour(14))
+	b.verifier(bilan, "", 0)
+	if l := bilan.Lignes[0]; l.Retenue != nil || l.EnAttente != "prochaine version stable après 1.6.1" {
+		t.Errorf("ligne : %+v", l)
+	}
+	b.publier("v1.7.0")
+	b.verifier(b.passage(jour(21)), "", 0)
+	b.verifier(b.passage(jour(35)), "v1.7.0", 0)
+}
+
+// Décision de Bertrand du 22/12/2026, dans la liste réelle.
+func TestOpusEtWhisperAttendentLaProchaineVersionStable20261222(t *testing.T) {
+	texte, err := os.ReadFile("forks.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	forks, err := lireForks(string(texte))
+	if err != nil {
+		t.Fatal(err)
+	}
+	apres := map[string]string{}
+	for _, f := range forks {
+		apres[f.Paquet] = f.Apres
+	}
+	if apres["opus"] != "1.6.1" || apres["whisper.cpp"] != "1.9.6" {
+		t.Errorf("opus après %q, whisper.cpp après %q", apres["opus"], apres["whisper.cpp"])
+	}
 }
 
 func TestSeulesLesVersionsStablesDuPaquetComptent(t *testing.T) {

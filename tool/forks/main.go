@@ -41,8 +41,9 @@ import (
 // ageMinimal est l'âge à partir duquel une version peut être prise.
 const ageMinimal = 10 * 24 * time.Hour
 
-// Fork est une ligne de forks.tsv.
-type Fork struct{ Paquet, Source, Fork, Etiquette string }
+// Fork est une ligne de forks.tsv. Si Apres n'est pas vide, seules les versions
+// plus récentes sont prises.
+type Fork struct{ Paquet, Source, Fork, Etiquette, Apres string }
 
 // Tag est un tag de version de la source. Objet est ce que le tag désigne
 // (l'objet tag s'il est annoté), Commit le commit au bout.
@@ -223,7 +224,7 @@ func synchroniser(forks []Fork, avant Releve, opts Options) (Bilan, Releve) {
 				vue = Vue{Objet: t.Objet, Le: opts.Maintenant}
 			}
 			apres[k] = vue
-			if ligne.Retenue != nil {
+			if ligne.Retenue != nil || (f.Apres != "" && comparer(t.Version, f.Apres) <= 0) {
 				continue
 			}
 			if opts.Maintenant.Sub(vue.Le) >= ageMinimal {
@@ -234,6 +235,9 @@ func synchroniser(forks []Fork, avant Releve, opts Options) (Bilan, Releve) {
 		}
 		if jeune != nil {
 			ligne.EnAttente = fmt.Sprintf("%s, vue le %s", jeune.Version, apres[cle(f.Source, jeune.Nom)].Le.Format("02/01/2006"))
+		}
+		if f.Apres != "" && ligne.Retenue == nil && jeune == nil {
+			ligne.EnAttente = "prochaine version stable après " + f.Apres
 		}
 		if t := ligne.Retenue; t != nil {
 			ligne.Utilisee = strings.Contains(opts.Epingles, t.Commit[:12])
@@ -380,13 +384,19 @@ func comparer(a, b string) int {
 func lireForks(texte string) ([]Fork, error) {
 	var forks []Fork
 	err := lireTSV(texte, func(c []string) error {
-		if len(c) != 4 {
-			return errors.New("4 colonnes attendues")
+		if len(c) == 4 {
+			c = append(c, "")
+		}
+		if len(c) != 5 {
+			return errors.New("4 ou 5 colonnes attendues")
+		}
+		if c[4] != "" && !stable.MatchString(c[4]) {
+			return fmt.Errorf("version illisible : %s", c[4])
 		}
 		if c[3] != "-" && strings.Count(c[3], "{version}") != 1 {
 			return fmt.Errorf("étiquette sans {version} : %s", c[3])
 		}
-		forks = append(forks, Fork{c[0], c[1], c[2], c[3]})
+		forks = append(forks, Fork{c[0], c[1], c[2], c[3], c[4]})
 		return nil
 	})
 	return forks, err

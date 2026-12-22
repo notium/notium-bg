@@ -142,6 +142,7 @@ Chaque lundi, [« Synchroniser les forks »](.github/workflows/forks.yml) lit le
 - Une version retirée par sa source pendant ce délai n'est jamais prise.
 - Un tag déplacé repart à zéro et fait échouer l'exécution ; un tag déjà présent dans un fork n'est jamais remplacé.
 - Les branches des forks ne changent pas, et les versions utilisées non plus : une issue annonce les versions apportées, à adopter ou non.
+- `opus` et `whisper.cpp` sont figés sur des commits postérieurs à leur dernière version stable (1.6.1 et 1.9.6) : seule une version suivante sera prise (colonne « après » de `forks.tsv`).
 - La source de `git2dart` n'étiquette plus ses versions : ce fork reste suivi à la main.
 
 L'envoi demande le secret `FORKS_TOKEN` : un [jeton à portée limitée](https://github.com/settings/personal-access-tokens/new) donnant accès aux seuls forks, avec les droits « Contents » et « Workflows » en écriture. Sans lui, les versions sont seulement relevées. Les GitHub Actions doivent rester désactivées dans les forks, sinon un tag reçu pourrait y lancer les workflows de la source.
