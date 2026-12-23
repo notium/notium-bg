@@ -16,5 +16,6 @@
 /third_party/
 /bench-data/
 
-# Documents privés de Bertrand : jamais versionnés, ce dépôt est public
+# Documents privés : ils sont dans le dépôt privé notium-docs. Ce dossier n'est
+# plus utilisé, mais reste ignoré par sécurité, car ce dépôt est public.
 /docs/
