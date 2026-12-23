@@ -1,5 +1,27 @@
 # Notes de version
 
+## 1.1.0
+
+Version mineure : une nouvelle fenêtre, plus lisible et toujours sombre.
+
+### Mise à jour
+
+Sous Linux, relancer la commande d'installation : elle prend la dernière version publiée et garde les réglages, les modèles et l'état des transcriptions.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/notium/notium-bg/main/install.sh | bash
+```
+
+Sous Windows, lancer `notium-bg-1.1.0-windows-setup.exe` par-dessus la version installée.
+
+### Changements
+
+- **Page d'accueil.** La fenêtre s'ouvre sur la transcription en cours, en grand, avec son avancée. Dessous, trois notes vocales au plus : d'abord celles en échec, avec « Réessayer », puis celles qui avancent ou attendent. Quand tout est transcrit, elle le dit et montre les dernières terminées.
+- **Erreurs plus claires.** Un dépôt en échec, un service arrêté ou l'absence de dépôt prennent la place principale, avec quoi faire. « Détails » donne la réponse de git. Le bandeau rouge disparaît.
+- **Une page par sujet**, dans la même fenêtre : « Tout voir » pour les transcriptions regroupées par état, « Dépôts » et « Réglages ». La clé SSH se copie aussi depuis « Réglages ».
+- **Toujours en thème sombre.** Sous Windows, la fenêtre suivait le thème clair du système et s'affichait sur fond blanc. La barre de titre est sombre elle aussi.
+- Les dates d'enregistrement sont plus courtes : « 22/12 à 19:00 », avec l'année si ce n'est pas celle en cours.
+
 ## 1.0.0
 
 Version majeure : Notium BG suit plusieurs dépôts des notes.
