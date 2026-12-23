@@ -2,7 +2,7 @@
 
 Consignes pour tout assistant de code (Qwen Code, Claude Code…) qui travaille dans ce dépôt. Elles sont valables pour toutes les tâches.
 
-- **Les documents de conception sont privés** : ils sont dans le dépôt privé [notium-docs](https://github.com/notium/notium-docs), dossier `notium-bg-docs/`, alors que ce dépôt-ci est public. Ne jamais y recopier leur contenu, y compris dans une pull request. Sans accès à `notium-docs`, demander à Bertrand le document utile. Un dossier local `docs/`, non suivi par Git, peut en contenir une copie plus ancienne : `notium-docs` fait référence.
+- **Les documents de conception sont privés** : ils sont dans le dépôt privé [notium-docs](https://github.com/notium/notium-docs), dossier `notium-bg-docs/`, alors que ce dépôt-ci est public. Ne jamais y recopier leur contenu, y compris dans une pull request. Sur le poste de Bertrand, `notium-docs` est cloné à côté de ce dépôt : `../notium-docs/notium-bg-docs/`. Sans accès à `notium-docs`, demander à Bertrand le document utile. Ne pas recréer de dossier `docs/` ici.
 - État du projet et travaux ouverts : `PASSATION.md`, dans `notium-bg-docs/`. À lire au début d'une reprise.
 - Règles de fonctionnement et critères d'acceptation `CA-BG-…` : `CONCEPTION.md`, au même endroit. À lire avant de toucher à `internal/service`, `internal/voicenotes`, `internal/gitrepo` ou `internal/transcribe`.
 - Installation et utilisation : [README.md](README.md).
@@ -115,7 +115,7 @@ Ne jamais modifier `vendor/` à la main : la CI vérifie que c'est la copie exac
 - Travailler sur une branche, puis ouvrir une pull request vers `main`. Ne pas pousser sur `main`. Bertrand fusionne, ou donne son accord pour le faire.
 - Les versions (tag et release GitHub) sont publiées par Bertrand, ou à sa demande explicite. La préparation est décrite dans `PASSATION.md` (privé).
 - `git add` fichier par fichier, jamais `git add -A` ni `git add .`.
-- Ne jamais versionner `docs/`, ni de clé, de modèle, d'enregistrement ni de note.
+- Ne jamais versionner de document privé, de clé, de modèle, d'enregistrement ni de note. `docs/` reste ignoré par Git, par sécurité.
 - Quand un comportement change, mettre à jour le README dans la même pull request, et proposer à Bertrand la mise à jour de `CONCEPTION.md` et de `PASSATION.md` dans `notium-docs`, jamais ici.
 
 ## Pièges connus
