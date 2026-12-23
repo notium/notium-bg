@@ -38,10 +38,18 @@ Add-Type -Namespace Essai -Name Fenetre -MemberDefinition @'
 '@
 $cadre = [Essai.Fenetre+Cadre]::new()
 if (-not [Essai.Fenetre]::GetWindowRect($p.MainWindowHandle, [ref]$cadre)) { throw 'cadre de la fenêtre introuvable' }
+$visible = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+Write-Host "fenêtre : $($cadre.Gauche),$($cadre.Haut) à $($cadre.Droite),$($cadre.Bas) ; écran sans la barre des tâches : $visible"
 $milieu = [int](($cadre.Gauche + $cadre.Droite) / 2)
+# Le bas de la fenêtre peut passer sous la barre des tâches, claire elle aussi.
+$bas = [Math]::Min($cadre.Bas, $visible.Bottom) - 40
 $clairs = @()
-foreach ($point in @(@('barre de titre', ($cadre.Haut + 12)), @('contenu', ($cadre.Bas - 40)))) {
-  $couleur = $image.GetPixel($milieu, $point[1])
+foreach ($point in @(
+    @('barre de titre', $milieu, ($cadre.Haut + 12)),
+    @('contenu, en haut à gauche', ($cadre.Gauche + 30), ($cadre.Haut + 150)),
+    @('contenu, en bas à gauche', ($cadre.Gauche + 30), $bas),
+    @('contenu, en bas à droite', ($cadre.Droite - 30), $bas))) {
+  $couleur = $image.GetPixel($point[1], $point[2])
   Write-Host "$($point[0]) : $couleur"
   if ([Math]::Max($couleur.R, [Math]::Max($couleur.G, $couleur.B)) -gt 96) { $clairs += $point[0] }
 }
