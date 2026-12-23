@@ -2,71 +2,15 @@ package gui
 
 import (
 	"fmt"
-	"image/color"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
-
-	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
-	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/theme"
-	"fyne.io/fyne/v2/widget"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/notium/notium-bg/internal/settings"
 )
-
-// newAlert prépare le bandeau qui signale un service en échec, en haut de
-// la fenêtre (bug signalé le 19/12/2026 : un clonage en échec ne se voyait
-// que dans le journal).
-func (v *View) newAlert() {
-	v.alertText = widget.NewLabel("")
-	v.alertText.Wrapping = fyne.TextWrapWord
-	v.alertText.Importance = widget.DangerImportance
-	bg := canvas.NewRectangle(color.Transparent)
-	bg.FillColor = withAlpha(theme.Color(theme.ColorNameError), 0x26)
-	bg.CornerRadius = theme.InputRadiusSize()
-	icon := widget.NewIcon(theme.NewErrorThemedResource(theme.WarningIcon()))
-	v.alert = container.NewStack(bg, container.NewBorder(nil, nil, container.NewCenter(icon), nil, v.alertText))
-	v.alert.Hide()
-}
-
-func withAlpha(c color.Color, a uint8) color.Color {
-	r, g, b, _ := c.RGBA()
-	return color.NRGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: a}
-}
-
-// refreshAlert montre le bandeau si le dernier passage a échoué pour un
-// dépôt associé.
-func (v *View) refreshAlert() {
-	text := ""
-	if len(v.failures) > 0 {
-		text = AlertText(v.failures, v.loc, v.PublicKey != "")
-	}
-	if text == v.alertText.Text {
-		return
-	}
-	v.alertText.SetText(text)
-	if text == "" {
-		v.alert.Hide()
-	} else {
-		v.alert.Show()
-	}
-	// Le texte replié ne connaît sa hauteur qu'une fois sa largeur fixée :
-	// deux mises en page pour qu'il ne chevauche pas l'en-tête.
-	if v.root != nil {
-		v.top.Refresh()
-		v.root.Refresh()
-	}
-}
-
-// Alert rend le texte du bandeau, ou "" s'il est caché.
-func (v *View) Alert() string {
-	if !v.alert.Visible() {
-		return ""
-	}
-	return v.alertText.Text
-}
 
 // Failure est un dépôt associé dont le dernier passage a échoué.
 type Failure struct {
@@ -75,7 +19,7 @@ type Failure struct {
 	settings.Status
 }
 
-// AlertText écrit le bandeau pour les dépôts en échec [failures] : ce qui a
+// AlertText détaille les dépôts en échec [failures] : ce qui a
 // échoué, depuis quand, et quoi faire. [ownKey] dit si Notium BG a sa propre
 // clé SSH.
 func AlertText(failures []Failure, loc *time.Location, ownKey bool) string {
@@ -94,7 +38,7 @@ func AlertText(failures []Failure, loc *time.Location, ownKey bool) string {
 			hints = append(hints, h)
 		}
 	}
-	end := "Le service réessaie à chaque passage ; le bandeau disparaît dès qu'un passage réussit."
+	end := "Le service réessaie à chaque passage."
 	if failures[0].Name != "" {
 		end = "Les autres dépôts ne sont pas touchés. Le service réessaie à chaque passage."
 	}
@@ -132,4 +76,59 @@ func hint(failure string, ownKey bool) string {
 		return "Utilisez l'adresse SSH du dépôt (git@…), pas son adresse HTTPS."
 	}
 	return ""
+}
+
+// gitCause trouve la cause reconnue par gitrepo : « git clone : code 128
+// (dépôt introuvable) ».
+var gitCause = regexp.MustCompile(`code \d+ \(([^)]+)\)`)
+
+// failureTitle résume l'échec en quelques mots : « Dépôt « travail »
+// introuvable ».
+func failureTitle(f Failure) string {
+	cause := ""
+	if m := gitCause.FindStringSubmatch(f.Error); m != nil {
+		cause = m[1]
+	}
+	repo := "Dépôt"
+	if f.Name != "" {
+		repo += " « " + f.Name + " »"
+	}
+	switch {
+	case cause == "dépôt introuvable":
+		return repo + " introuvable"
+	case cause == "" && f.Name == "":
+		return "Le dernier passage a échoué"
+	case cause == "":
+		return repo + " en échec"
+	case f.Name == "":
+		return capitalize(cause)
+	}
+	return repo + " : " + cause
+}
+
+// failureText dit depuis quand le passage échoue et quoi faire, en bref ;
+// [AlertText] donne tout, avec la réponse de git.
+func failureText(f Failure, loc *time.Location, ownKey bool) string {
+	text := "En échec " + Ago(f.Checked, loc) + ". "
+	if f.Failures > 1 && !f.FailingSince.IsZero() {
+		text = fmt.Sprintf("%d passages en échec depuis %s. ", f.Failures, strings.TrimPrefix(Ago(f.FailingSince, loc), "à "))
+	}
+	switch {
+	case ownKey && keyRefused(f.Error):
+		return text + "Ajoutez la clé SSH de Notium BG au compte qui héberge vos notes."
+	case ownKey && strings.Contains(f.Error, "(dépôt introuvable"):
+		return text + "Vérifiez l'adresse du dépôt, et que la clé SSH de Notium BG y a accès."
+	}
+	if h := hint(f.Error, ownKey); h != "" {
+		return text + h
+	}
+	return text + capitalize(f.Error)
+}
+
+func capitalize(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	if n == 0 {
+		return s
+	}
+	return string(unicode.ToUpper(r)) + s[n:]
 }

@@ -34,14 +34,14 @@ func (v *View) newCalmPanel() {
 
 func (v *View) calmContent() fyne.CanvasObject {
 	p := v.calm
-	title := widget.NewLabelWithStyle("Transcrire une note non modifiée depuis", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	// Une liste déroulante ne réserve pas la place de son choix le plus long.
 	size := p.choice.MinSize()
 	for _, label := range p.choice.Options {
 		size.Width = max(size.Width, widget.NewButtonWithIcon(label, theme.MenuDropDownIcon(), nil).MinSize().Width+theme.Padding())
 	}
 	choice := container.NewGridWrap(size, p.choice)
-	return container.NewHBox(title, choice)
+	return newSetting("Délai avant de transcrire",
+		"Une note vocale n'est écrite dans sa note que si celle-ci n'a pas été modifiée depuis ce délai.", choice)
 }
 
 func calmLabel(d time.Duration) string {

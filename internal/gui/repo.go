@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
@@ -22,23 +23,20 @@ import (
 // CheckTimeout borne la vérification de l'accès à un dépôt.
 const CheckTimeout = 30 * time.Second
 
-// visibleRepos est le nombre de dépôts montrés sans défiler, pour laisser la
-// place à la liste des transcriptions.
-const visibleRepos = 3
-
-// repoPanel est la partie « Dépôts des notes » de la fenêtre.
+// repoPanel est la page « Dépôts des notes ».
 type repoPanel struct {
-	add    *widget.Button
-	busy   *widget.ProgressBarInfinite
-	info   *widget.Label
-	rows   []*repoRow
-	box    *fyne.Container
-	scroll *container.Scroll
+	add  *widget.Button
+	busy *widget.ProgressBarInfinite
+	info *widget.Label
+	rows []*repoRow
+	box  *fyne.Container
+	card *fyne.Container
 }
 
 // repoRow est la ligne d'un dépôt associé.
 type repoRow struct {
 	url      string
+	dot      *canvas.Circle
 	name     *widget.Label
 	sync     *widget.Label
 	dissolve *widget.Button
@@ -46,28 +44,31 @@ type repoRow struct {
 }
 
 func (v *View) newRepoPanel() {
-	p := &repoPanel{info: widget.NewLabel(""), busy: widget.NewProgressBarInfinite(), box: container.NewVBox()}
+	p := &repoPanel{info: widget.NewLabel(""), busy: widget.NewProgressBarInfinite(), box: container.New(&columnLayout{})}
 	p.info.Wrapping = fyne.TextWrapWord
 	p.add = widget.NewButtonWithIcon("Ajouter un dépôt…", theme.ContentAddIcon(), v.askRepo)
+	p.add.Importance = widget.HighImportance
 	p.busy.Hide()
 	p.busy.Stop()
-	p.scroll = container.NewVScroll(p.box)
-	p.scroll.Hide()
+	p.card = newCard(p.box)
+	p.card.Hide()
 	v.repos = p
 }
 
 func (v *View) reposContent() fyne.CanvasObject {
 	p := v.repos
-	title := widget.NewLabelWithStyle("Dépôts des notes", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	return container.NewVBox(container.NewBorder(nil, nil, title, p.add), p.busy, p.info, p.scroll)
+	return v.newPage("Dépôts des notes", p.add, container.NewVScroll(container.New(&columnLayout{}, p.busy, p.info, p.card)))
 }
 
 func (v *View) newRepoRow(url string) *repoRow {
-	r := &repoRow{url: url, name: widget.NewLabelWithStyle("", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}), sync: widget.NewLabel("")}
-	address := widget.NewLabelWithStyle(url, fyne.TextAlignLeading, fyne.TextStyle{Monospace: true})
+	r := &repoRow{url: url, dot: newDot(), name: widget.NewLabelWithStyle("", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}), sync: newCaption("")}
+	r.name.Truncation = fyne.TextTruncateEllipsis
+	address := newCaption(url)
+	address.TextStyle.Monospace = true
 	address.Truncation = fyne.TextTruncateEllipsis
-	r.dissolve = widget.NewButtonWithIcon("Dissocier", theme.ContentClearIcon(), func() { v.askDissociate(url) })
-	r.content = container.NewBorder(nil, nil, r.name, container.NewHBox(r.sync, r.dissolve), address)
+	r.dissolve = widget.NewButton("Dissocier", func() { v.askDissociate(url) })
+	r.content = container.NewBorder(nil, nil, dotBox(r.dot), container.NewCenter(container.NewHBox(r.sync, r.dissolve)),
+		container.New(&columnLayout{spacing: -14}, r.name, address))
 	return r
 }
 
@@ -80,24 +81,14 @@ func (p *repoPanel) setRepos(v *View, urls []string) {
 	for _, url := range urls {
 		r := v.newRepoRow(url)
 		r.name.SetText(repos.Name(url, urls))
+		if len(p.rows) > 0 {
+			p.box.Add(widget.NewSeparator())
+		}
 		p.rows = append(p.rows, r)
 		p.box.Add(r.content)
 	}
 	p.box.Refresh()
-	if len(urls) == 0 {
-		p.scroll.Hide()
-	} else {
-		height := float32(0)
-		for _, r := range p.rows[:min(len(urls), visibleRepos)] {
-			height += r.content.MinSize().Height + theme.Padding()
-		}
-		p.scroll.SetMinSize(fyne.NewSize(0, height-theme.Padding()))
-		p.scroll.Show()
-	}
-	if v.root != nil {
-		v.top.Refresh()
-		v.root.Refresh()
-	}
+	setVisible(p.card, len(urls) > 0)
 }
 
 func (p *repoPanel) setInfo(text string) {
@@ -113,32 +104,45 @@ func (p *repoPanel) setInfo(text string) {
 func (v *View) refreshRepos() {
 	p := v.repos
 	s, err := settings.Read(v.paths.Settings)
+	v.settingsErr = err
 	if err != nil {
 		p.setInfo("Réglages illisibles : " + err.Error())
 		return
 	}
-	v.associated, v.failures = s.Repos, nil
+	v.associated, v.failures, v.synced, v.unsynced = s.Repos, nil, time.Time{}, false
 	v.refreshCalm(s)
 	p.setRepos(v, s.Repos)
 	for _, r := range p.rows {
 		status, _ := settings.ReadStatus(repos.DirOf(v.paths.State, r.url).Status())
-		r.sync.Importance = widget.MediumImportance
+		r.sync.Importance = widget.LowImportance
+		state := widget.SuccessImportance
+		if status.Repo != r.url || status.Synced.IsZero() {
+			v.unsynced, state = true, widget.LowImportance
+		} else {
+			v.synced = oldest(v.synced, status.Synced)
+		}
 		if status.Error != "" && status.Repo == r.url {
-			r.sync.Importance = widget.DangerImportance
+			r.sync.Importance, state = widget.DangerImportance, widget.DangerImportance
 			f := Failure{Status: status}
 			if len(s.Repos) > 1 {
 				f.Name = repos.Name(r.url, s.Repos)
 			}
 			v.failures = append(v.failures, f)
 		}
+		setDot(r.dot, state)
 		r.sync.SetText(syncText(r.url, status, v.loc))
 	}
 	leftovers, _ := repos.Orphans(v.paths.State, s.Repos)
+	v.leftovers = ""
 	switch {
 	case len(leftovers) > 0 && v.running: // Le service n'a pas encore vu la dissociation.
-		p.setInfo("Dissociation en cours : le service supprime son clone et l'état des transcriptions.")
+		v.leftovers = "Dissociation en cours : le service supprime son clone et l'état des transcriptions."
 	case len(leftovers) > 0:
-		p.setInfo("Dissocié. Le clone et l'état des transcriptions seront supprimés au démarrage du service.")
+		v.leftovers = "Dissocié. Le clone et l'état des transcriptions seront supprimés au démarrage du service."
+	}
+	switch {
+	case v.leftovers != "":
+		p.setInfo(v.leftovers)
 	case len(s.Repos) == 0:
 		p.setInfo("Aucun dépôt associé. Ajoutez le dépôt de vos notes, le même que dans Notium.")
 	default:
@@ -146,7 +150,7 @@ func (v *View) refreshRepos() {
 	}
 }
 
-// syncText résume l'état du dépôt [repo] ; le bandeau détaille un échec.
+// syncText résume l'état du dépôt [repo] ; « Détails », sur la page d'accueil, donne la cause d'un échec.
 func syncText(repo string, s settings.Status, loc *time.Location) string {
 	switch {
 	case s.Repo != repo || s.Checked.IsZero():
@@ -252,6 +256,11 @@ func (v *View) keyContent() fyne.CanvasObject {
 	help := widget.NewLabel("La première fois, copiez cette clé et ajoutez-la à votre compte GitHub, ou à celui qui héberge vos notes. " +
 		"Elle ouvre alors tous les dépôts de ce compte. Pour un dépôt d'un autre compte GitHub, invitez-y le vôtre comme collaborateur, avec le droit d'écriture.")
 	help.Wrapping = fyne.TextWrapWord
+	return container.NewVBox(key, v.keyButtons(), help)
+}
+
+// keyButtons copie la clé publique et ouvre la page où l'ajouter.
+func (v *View) keyButtons() fyne.CanvasObject {
 	var copyKey *widget.Button
 	copyKey = widget.NewButtonWithIcon("Copier la clé", theme.ContentCopyIcon(), func() {
 		v.app.Clipboard().SetContent(v.PublicKey)
@@ -262,17 +271,18 @@ func (v *View) keyContent() fyne.CanvasObject {
 			_ = v.app.OpenURL(u)
 		}
 	})
-	return container.NewVBox(key, container.NewHBox(copyKey, open), help)
+	return container.NewHBox(copyKey, open)
 }
 
 func (v *View) associateInBackground(address string) {
 	p := v.repos
+	v.show(pageRepos) // Montre que la vérification avance.
 	p.add.Disable()
 	p.busy.Show()
 	p.busy.Start()
 	go func() {
 		err := v.Associate(context.Background(), address)
-		fyne.Do(func() {
+		v.do(func() {
 			p.busy.Stop()
 			p.busy.Hide()
 			p.add.Enable()
