@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"fyne.io/fyne/v2/test"
 )
 
 func TestVersion(t *testing.T) {
@@ -128,6 +130,23 @@ func TestEditionIconTileColor(t *testing.T) {
 		got := color.NRGBAModel.Convert(img.At(b.Dx()/2, b.Dy()/8)).(color.NRGBA)
 		if got != c.want {
 			t.Errorf("édition %q : tuile %v, attendue %v", c.edition, got, c.want)
+		}
+	}
+}
+
+// Bug signalé le 23/12/2026 : sous Ubuntu 26.04, la fenêtre n'était pas
+// reconnue par le dock et n'avait pas son logo. Sa classe, qui est son titre à
+// la création, n'était pas celle du fichier .desktop.
+func TestBug20261223DockRecognisesTheWindow(t *testing.T) {
+	for _, name := range []string{"", "dev"} {
+		withEdition(t, name)
+		id := current()
+		desktop, err := os.ReadFile("../../packaging/" + id.AppID + ".desktop")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if class := newWindow(test.NewTempApp(t), id).Title(); !strings.Contains(string(desktop), "\nStartupWMClass="+class+"\n") {
+			t.Errorf("%s : classe %q absente du fichier .desktop", id.Name, class)
 		}
 	}
 }
