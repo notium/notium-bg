@@ -48,7 +48,7 @@ func TestRowsOrderAndText(t *testing.T) {
 		t.Fatalf("ordre %s", got)
 	}
 	running := rows[0]
-	if running.Progress != 0.5 || running.Detail != "Enregistrée le 19/12/2026 à 11:00 · 1 min 00 s · anglais" {
+	if running.Progress != 0.5 || running.Detail != "19/12 à 11:00 · 1 min 00 s · anglais" {
 		t.Errorf("en cours : %+v", running)
 	}
 	if rows[1].Progress != -1 || rows[1].State != "Transcrite, en attente : note modifiée il y a moins de 10 minutes" || !strings.Contains(rows[1].Detail, "3 h 00 min") {
@@ -109,8 +109,8 @@ func TestViewShowsTasksAndRequestsRetry(t *testing.T) {
 	w := test.NewTempWindow(t, v.Content())
 	w.Resize(w.Content().MinSize().AddWidthHeight(400, 400))
 	v.Refresh()
-	if v.service.Text != "Service arrêté : systemctl --user start notium-bg" || len(v.Rows()) != 4 || !v.empty.Hidden {
-		t.Fatalf("service %q, %d lignes", v.service.Text, len(v.Rows()))
+	if h := v.homePage.shown; h.Status != "Service arrêté" || h.Command != "systemctl --user start notium-bg" || len(v.Rows()) != 4 || !v.empty.Hidden {
+		t.Fatalf("accueil %+v, %d lignes", h, len(v.Rows()))
 	}
 
 	unlock, err := instance.Lock(paths.Lock)
@@ -119,8 +119,8 @@ func TestViewShowsTasksAndRequestsRetry(t *testing.T) {
 	}
 	defer unlock()
 	v.Refresh()
-	if v.service.Text != "Service actif" {
-		t.Errorf("service %q", v.service.Text)
+	if h := v.homePage.shown; h.Status != "Service actif" || h.Command != "" {
+		t.Errorf("accueil %+v", h)
 	}
 
 	v.Retry(v.Rows()[2])
@@ -154,9 +154,10 @@ func TestViewNamesTheServiceOfItsEdition(t *testing.T) {
 	v := New(test.NewTempApp(t), paths)
 	v.Name, v.Unit = "Notium BG dev", "notium-bg-dev"
 	test.NewTempWindow(t, v.Content())
+	associate(t, paths, testRepo)
 	v.Refresh()
-	if v.service.Text != "Service arrêté : systemctl --user start notium-bg-dev" {
-		t.Errorf("service %q", v.service.Text)
+	if h := v.homePage.shown; h.Command != "systemctl --user start notium-bg-dev" || !v.homePage.command.Visible() {
+		t.Errorf("accueil %+v", h)
 	}
 }
 
@@ -167,18 +168,19 @@ func TestViewStartsTheServiceWithoutSystemd(t *testing.T) {
 	paths := Paths{State: dir, Lock: filepath.Join(dir, "notium-bg.lock"), Journal: dir, Settings: filepath.Join(dir, "reglages.json")}
 	v := New(test.NewTempApp(t), paths)
 	test.NewTempWindow(t, v.Content())
+	associate(t, paths, testRepo)
 	v.Refresh()
-	if v.start.Visible() {
+	if v.homePage.start.Visible() {
 		t.Error("bouton « Démarrer » montré avec systemd")
 	}
 
 	started := make(chan struct{})
 	v.Start = func() error { close(started); return nil }
 	v.Refresh()
-	if v.service.Text != "Service arrêté" || !v.start.Visible() {
-		t.Errorf("service %q, bouton visible : %v", v.service.Text, v.start.Visible())
+	if v.homePage.shown.Command != "" || !v.homePage.start.Visible() {
+		t.Errorf("commande %q, bouton visible : %v", v.homePage.shown.Command, v.homePage.start.Visible())
 	}
-	test.Tap(v.start)
+	test.Tap(v.homePage.start)
 	<-started
 
 	unlock, err := instance.Lock(paths.Lock)
@@ -187,7 +189,7 @@ func TestViewStartsTheServiceWithoutSystemd(t *testing.T) {
 	}
 	defer unlock()
 	v.Refresh()
-	if v.start.Visible() {
+	if v.homePage.start.Visible() {
 		t.Error("bouton « Démarrer » montré alors que le service tourne")
 	}
 }
@@ -211,7 +213,7 @@ func TestRowsNameTheirRepository(t *testing.T) {
 	if len(rows) != 8 || rows[0].Status != tasks.Running || rows[1].Status != tasks.Running {
 		t.Fatalf("lignes %+v", rows)
 	}
-	if !strings.HasPrefix(rows[0].Detail, "notes · Enregistrée le") || !strings.HasPrefix(rows[1].Detail, "travail · Enregistrée le") {
+	if !strings.HasPrefix(rows[0].Detail, "notes · 19/12 à") || !strings.HasPrefix(rows[1].Detail, "travail · 19/12 à") {
 		t.Errorf("%q, %q", rows[0].Detail, rows[1].Detail)
 	}
 	if rows[0].TaskFile != "a" || rows[1].TaskFile != "b" {

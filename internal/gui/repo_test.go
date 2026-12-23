@@ -117,13 +117,14 @@ func TestBug20261220RepoPanelShowsTheServiceStatusAnyDay(t *testing.T) {
 		t.Errorf("échec : %q", v.repos.rows[0].sync.Text)
 	}
 	if a := v.Alert(); !strings.Contains(a, "clonage") || !strings.Contains(a, "publickey") {
-		t.Errorf("bandeau : %q", a)
+		t.Errorf("détails : %q", a)
 	}
 }
 
 // Bug signalé le 19/12/2026 : une erreur git du service (clonage,
 // synchronisation, envoi) ne se voyait que dans le journal, et la fenêtre
-// disait « Service actif ». Elle s'affiche désormais en bandeau, en haut.
+// disait « Service actif ». Elle prend désormais la
+// place principale de la page d'accueil, et « Détails » la donne en entier.
 func TestBug20261219GitFailureShownInBanner(t *testing.T) {
 	v, paths := repoView(t)
 	repo := "git@github.com:moi/notes.git"
@@ -136,17 +137,26 @@ func TestBug20261219GitFailureShownInBanner(t *testing.T) {
 	a := v.Alert()
 	for _, want := range []string{"git fetch : code 128", "Permission denied", "3 passages en échec à la suite", "clé dédiée", "réessaie"} {
 		if !strings.Contains(a, want) {
-			t.Errorf("bandeau sans %q : %q", want, a)
+			t.Errorf("détails sans %q : %q", want, a)
 		}
 	}
-	if !v.alert.Visible() || v.service.Importance != widget.DangerImportance || !strings.HasPrefix(v.service.Text, "Service arrêté après un échec") {
-		t.Errorf("en-tête : %q", v.service.Text)
+	if h := v.homePage.shown; h.Mood != MoodStopped || h.Title != "Service arrêté après un échec" || !strings.HasPrefix(h.Text, "Clé SSH refusée") || !v.homePage.details.Visible() {
+		t.Errorf("accueil, service arrêté : %+v", h)
+	}
+	unlock, err := instance.Lock(paths.Lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	v.Refresh()
+	if h := v.homePage.shown; h.Mood != MoodFailed || !strings.HasPrefix(h.Title, "Clé SSH refusée") || !strings.Contains(h.Text, "3 passages en échec") || !v.homePage.details.Visible() {
+		t.Errorf("accueil, service actif : %+v", h)
 	}
 
 	writeStatus(t, paths, settings.Status{Repo: repo, Checked: time.Now(), Synced: time.Now()})
 	v.Refresh()
-	if v.Alert() != "" || v.alert.Visible() || v.service.Importance == widget.DangerImportance {
-		t.Errorf("bandeau après un passage réussi : %q, %q", v.Alert(), v.service.Text)
+	if v.Alert() != "" || v.homePage.shown.Mood == MoodFailed || v.homePage.details.Visible() {
+		t.Errorf("après un passage réussi : %q, %+v", v.Alert(), v.homePage.shown)
 	}
 }
 
@@ -158,7 +168,7 @@ func TestBannerIgnoresADissociatedRepository(t *testing.T) {
 	associate(t, paths, testRepo)
 	v.Refresh()
 	if v.Alert() != "" {
-		t.Errorf("bandeau pour l'ancien dépôt : %q", v.Alert())
+		t.Errorf("échec montré pour l'ancien dépôt : %q", v.Alert())
 	}
 }
 
@@ -181,16 +191,19 @@ func TestOneFailingRepositoryAmongSeveral(t *testing.T) {
 		t.Errorf("lignes %+v", v.repos.rows)
 	}
 	if a := v.Alert(); !strings.Contains(a, "Dépôt « travail »") || strings.Contains(a, "« notes »") || !strings.Contains(a, "Vérifiez l'adresse") {
-		t.Errorf("bandeau : %q", a)
+		t.Errorf("détails : %q", a)
 	}
-	if v.service.Text != "Service actif, 1 dépôt sur 2 en échec" {
-		t.Errorf("en-tête : %q", v.service.Text)
+	if v.homePage.shown.Status != "Service actif, 1 dépôt sur 2 en échec" {
+		t.Errorf("en-tête : %q", v.homePage.shown.Status)
+	}
+	if h := v.homePage.shown; h.Title != "Dépôt « travail » introuvable" || !h.SeeRepos {
+		t.Errorf("accueil : %+v", h)
 	}
 	failed.Repo = testRepo
 	writeStatus(t, paths, failed)
 	v.Refresh()
-	if !strings.HasPrefix(v.service.Text, "Service en échec") {
-		t.Errorf("en-tête, tous en échec : %q", v.service.Text)
+	if !strings.HasPrefix(v.homePage.shown.Status, "Service en échec") {
+		t.Errorf("en-tête, tous en échec : %q", v.homePage.shown.Status)
 	}
 }
 
@@ -302,5 +315,12 @@ func TestAssociationShowsTheKeyOfNotiumBG(t *testing.T) {
 	}
 	if got := hint(refused, false); !strings.Contains(got, "~/.ssh/config") {
 		t.Errorf("conseil sans clé de Notium BG : %q", got)
+	}
+}
+
+func writeFile(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }

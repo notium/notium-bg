@@ -73,10 +73,14 @@ func runWindow(args []string, stdout, stderr io.Writer) int {
 			case <-done:
 				return
 			case <-tick.C:
-				fyne.Do(v.Refresh)
+				fyne.Do(func() {
+					darkTitleBar(w) // Fyne la remet au thème de Windows quand il change.
+					v.Refresh()
+				})
 			}
 		}
 	}()
+	a.Lifecycle().SetOnStarted(func() { darkTitleBar(w) })
 	w.Show()
 	// Seulement une fois la fenêtre créée : voir newWindow.
 	w.SetTitle(windowTitle(id))

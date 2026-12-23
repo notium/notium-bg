@@ -38,6 +38,10 @@ type Row struct {
 	Status   tasks.Status
 	// State est l'état en clair, avec la raison s'il y en a une.
 	State string
+	// Brief est l'état en quelques mots, pour la page d'accueil.
+	Brief string
+	// Updated est le dernier changement d'état.
+	Updated time.Time
 	// Progress est l'avancée entre 0 et 1, ou -1 s'il n'y a pas de barre.
 	Progress float64
 	CanRetry bool
@@ -84,7 +88,7 @@ func Rows(lists []RepoTasks, loc *time.Location) []Row {
 
 func row(t tasks.Task, loc *time.Location) Row {
 	recorded, dated := RecordedAt(t.Voice)
-	r := Row{ID: t.ID, Status: t.Status, Progress: -1, CanRetry: t.Status == tasks.Failed}
+	r := Row{ID: t.ID, Status: t.Status, Updated: t.Updated, Progress: -1, CanRetry: t.Status == tasks.Failed}
 
 	r.Title = strings.TrimSuffix(path.Base(t.Note), ".md")
 	if t.Note == "" {
@@ -93,7 +97,7 @@ func row(t tasks.Task, loc *time.Location) Row {
 
 	var detail []string
 	if dated {
-		detail = append(detail, "Enregistrée le "+recorded.In(loc).Format("02/01/2006 à 15:04"))
+		detail = append(detail, recordedText(recorded.In(loc)))
 	}
 	if t.Duration > 0 {
 		detail = append(detail, Duration(t.Duration))
@@ -113,6 +117,15 @@ func row(t tasks.Task, loc *time.Location) Row {
 	}
 	if t.Status == tasks.Done || t.Status == tasks.Dropped {
 		r.State += " " + Ago(t.Updated, loc)
+	}
+	r.Brief = r.State
+	switch t.Status {
+	case tasks.Running:
+		r.Brief = "En cours"
+	case tasks.Waiting, tasks.Failed:
+		if t.Reason != "" {
+			r.Brief = capitalize(t.Reason)
+		}
 	}
 	if t.Reason != "" {
 		r.State += " : " + t.Reason
@@ -136,6 +149,15 @@ func stateText(s tasks.Status) string {
 		return "Abandonnée"
 	}
 	return string(s)
+}
+
+// recordedText écrit la date d'un enregistrement, avec l'année si ce n'est pas
+// celle en cours : « 22/12 à 19:00 ».
+func recordedText(t time.Time) string {
+	if t.Year() == now().In(t.Location()).Year() {
+		return t.Format("02/01 à 15:04")
+	}
+	return t.Format("02/01/2006 à 15:04")
 }
 
 // RecordedAt lit l'heure d'enregistrement dans le nom donné par Notium,

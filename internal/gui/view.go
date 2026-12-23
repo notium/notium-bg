@@ -3,7 +3,6 @@ package gui
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -12,7 +11,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/notium/notium-bg/internal/gitrepo"
@@ -47,24 +45,22 @@ type View struct {
 	// l'utilisateur.
 	PublicKey string
 
-	app     fyne.App
-	paths   Paths
-	loc     *time.Location
-	service *widget.Label
-	// start démarre le service ; caché si Start est nil ou s'il tourne.
-	start   *widget.Button
-	summary *widget.Label
-	// alert dit, bien en vue, que le service échoue et pourquoi.
-	alert *fyne.Container
-	// alertText porte le texte de [alert].
-	alertText *widget.Label
-	// top est le haut de la fenêtre, remis en page quand le bandeau change.
-	top, root *fyne.Container
-	list      *widget.List
-	empty     *widget.Label
-	rows      []Row
-	repos     *repoPanel
-	calm      *calmPanel
+	app   fyne.App
+	paths Paths
+	loc   *time.Location
+	// homePage est la page d'accueil, les autres pages s'ouvrent par-dessus.
+	homePage *homePage
+	pages    map[pageName]fyne.CanvasObject
+	page     pageName
+	summary  *widget.Label
+	list     *widget.List
+	empty    *widget.Label
+	rows     []Row
+	// entries sont les lignes de la page « Transcriptions » : des titres et
+	// des notes vocales.
+	entries []entry
+	repos   *repoPanel
+	calm    *calmPanel
 	// associated sont les dépôts des réglages, running l'état du service, au
 	// dernier rafraîchissement.
 	associated []string
@@ -72,6 +68,14 @@ type View struct {
 	// failures sont les dépôts associés dont le dernier passage a échoué, au
 	// dernier rafraîchissement.
 	failures []Failure
+	// synced est la plus ancienne des dernières synchronisations ; unsynced
+	// dit qu'un dépôt n'en a encore aucune.
+	synced   time.Time
+	unsynced bool
+	// leftovers dit où en est la suppression d'un dépôt dissocié.
+	leftovers string
+	// settingsErr dit pourquoi les réglages sont illisibles.
+	settingsErr error
 	// check vérifie l'accès à un dépôt ; remplacée dans les tests.
 	check func(ctx context.Context, url string) error
 	// confirmCalm demande de confirmer le délai d'une minute ; remplacée
@@ -79,42 +83,37 @@ type View struct {
 	confirmCalm func(done func(ok bool))
 	// Window porte les boîtes de dialogue ; sans elle, pas de dialogue.
 	Window fyne.Window
-	// Err est la dernière erreur de lecture, affichée dans l'en-tête.
+	// Err est la dernière erreur de lecture, affichée sur la page d'accueil.
 	Err error
 }
 
-// New prépare la vue ; [Refresh] la remplit.
+// New prépare la vue ; [Refresh] la remplit. L'application passe en thème
+// sombre.
 func New(app fyne.App, paths Paths) *View {
+	app.Settings().SetTheme(Theme())
 	v := &View{Name: "Notium BG", Unit: "notium-bg", app: app, paths: paths, loc: time.Local, check: gitrepo.Check}
 	v.newRepoPanel()
 	v.newCalmPanel()
 	v.confirmCalm = v.askCalm
-	v.service = widget.NewLabel("")
-	v.service.TextStyle = fyne.TextStyle{Bold: true}
-	v.summary = widget.NewLabel("")
-	v.start = widget.NewButtonWithIcon("Démarrer", theme.MediaPlayIcon(), v.startInBackground)
-	v.start.Hide()
-	v.newAlert()
-	v.empty = widget.NewLabel("Les notes vocales enregistrées avec Notium apparaîtront ici.")
-	v.empty.Alignment = fyne.TextAlignCenter
-	v.list = widget.NewList(
-		func() int { return len(v.rows) },
-		v.newItem,
-		func(id widget.ListItemID, o fyne.CanvasObject) { v.fill(id, o) },
-	)
-	v.list.OnSelected = func(widget.ListItemID) { v.list.UnselectAll() }
+	v.newHomePage()
+	v.newTaskList()
 	return v
 }
 
-// Content rend le contenu de la fenêtre.
+// Content rend le contenu de la fenêtre, ouvert sur la page d'accueil.
 func (v *View) Content() fyne.CanvasObject {
-	journal := widget.NewButtonWithIcon("Ouvrir le journal", theme.FolderOpenIcon(), func() {
-		v.app.OpenURL(fileURL(v.paths.Journal))
-	})
-	header := container.NewBorder(nil, nil, nil, container.NewHBox(v.start, journal), container.NewVBox(v.service, v.summary))
-	v.top = container.NewVBox(v.alert, header, widget.NewSeparator(), v.reposContent(), v.calmContent(), widget.NewSeparator())
-	v.root = container.NewBorder(v.top, nil, nil, nil, container.NewStack(v.empty, v.list))
-	return v.root
+	v.pages = map[pageName]fyne.CanvasObject{
+		pageHome:     v.homePage.content,
+		pageTasks:    v.tasksContent(),
+		pageRepos:    v.reposContent(),
+		pageSettings: v.settingsContent(),
+	}
+	stack := container.NewStack()
+	for _, name := range []pageName{pageHome, pageTasks, pageRepos, pageSettings} {
+		stack.Add(v.pages[name])
+	}
+	v.show(pageHome)
+	return stack
 }
 
 // fileURL rend l'adresse file:// de [path], avec trois barres sous Windows
@@ -127,21 +126,12 @@ func fileURL(path string) *url.URL {
 	return &url.URL{Scheme: "file", Path: path}
 }
 
-// stopped complète « Service arrêté » : la commande qui le démarre, ou rien
-// quand le bouton « Démarrer » est là.
-func (v *View) stopped(text string) string {
-	if v.Start != nil {
-		return text
-	}
-	return text + " : systemctl --user start " + v.Unit
-}
-
 func (v *View) startInBackground() {
-	v.start.Disable()
+	v.homePage.start.Disable()
 	go func() {
 		err := v.Start()
 		fyne.Do(func() {
-			v.start.Enable()
+			v.homePage.start.Enable()
 			if err != nil && v.Window != nil {
 				dialog.ShowError(errors.New("Démarrage du service impossible : "+err.Error()), v.Window)
 			}
@@ -153,34 +143,10 @@ func (v *View) startInBackground() {
 // Refresh relit l'état des tâches et le verrou du service.
 func (v *View) Refresh() {
 	v.running = instance.Running(v.paths.Lock)
-	if v.running {
-		v.service.SetText("Service actif")
-		v.service.Importance = widget.SuccessImportance
-	} else {
-		v.service.SetText(v.stopped("Service arrêté"))
-		v.service.Importance = widget.WarningImportance
-	}
-	if v.Start != nil && !v.running {
-		v.start.Show()
-	} else {
-		v.start.Hide()
-	}
 	v.refreshRepos()
 	lists, err := v.readTasks()
 	v.Err = err
 	v.rows = Rows(lists, v.loc)
-	if n := len(v.failures); n > 0 {
-		v.service.SetText("Service en échec : les notes vocales ne sont plus transcrites")
-		if n < len(v.associated) {
-			v.service.SetText(fmt.Sprintf("Service actif, %d dépôt%s sur %d en échec", n, plural(n), len(v.associated)))
-		}
-		if !v.running {
-			v.service.SetText(v.stopped("Service arrêté après un échec"))
-		}
-		v.service.Importance = widget.DangerImportance
-	}
-	v.service.Refresh()
-	v.refreshAlert()
 	var all []tasks.Task
 	for _, l := range lists {
 		all = append(all, l.Tasks...)
@@ -190,12 +156,16 @@ func (v *View) Refresh() {
 		summary = "État des tâches illisible : " + err.Error()
 	}
 	v.summary.SetText(summary)
-	if len(v.rows) == 0 {
-		v.empty.Show()
-	} else {
-		v.empty.Hide()
+	v.refreshList()
+	v.refreshHome()
+}
+
+// Alert détaille les dépôts en échec, ou rend "" si tout va bien.
+func (v *View) Alert() string {
+	if len(v.failures) == 0 {
+		return ""
 	}
-	v.list.Refresh()
+	return AlertText(v.failures, v.loc, v.PublicKey != "")
 }
 
 // readTasks lit les tâches des dépôts associés. Un état illisible n'empêche
@@ -227,80 +197,21 @@ func plural(n int) string {
 // Rows rend les lignes affichées.
 func (v *View) Rows() []Row { return v.rows }
 
-// item est le gabarit d'une ligne.
-type item struct {
-	widget.BaseWidget
-	title, detail, state *widget.Label
-	progress             *widget.ProgressBar
-	retry                *widget.Button
-	box                  *fyne.Container
-}
-
-func (it *item) CreateRenderer() fyne.WidgetRenderer {
-	return widget.NewSimpleRenderer(it.box)
-}
-
-func (v *View) newItem() fyne.CanvasObject {
-	it := &item{
-		title:    widget.NewLabelWithStyle("", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		detail:   widget.NewLabel(""),
-		state:    widget.NewLabel(""),
-		progress: widget.NewProgressBar(),
-		retry:    widget.NewButtonWithIcon("Réessayer", theme.ViewRefreshIcon(), nil),
-	}
-	it.state.Truncation = fyne.TextTruncateEllipsis
-	it.title.Truncation = fyne.TextTruncateEllipsis
-	bar := container.NewGridWrap(fyne.NewSize(160, it.progress.MinSize().Height), it.progress)
-	it.box = container.NewVBox(
-		container.NewBorder(nil, nil, nil, it.detail, it.title),
-		container.NewBorder(nil, nil, nil, container.NewHBox(bar, it.retry), it.state))
-	it.ExtendBaseWidget(it)
-	return it
-}
-
-func (v *View) fill(id widget.ListItemID, o fyne.CanvasObject) {
-	if id < 0 || id >= len(v.rows) {
-		return
-	}
-	r, it := v.rows[id], o.(*item)
-	it.title.SetText(r.Title)
-	it.detail.SetText(r.Detail)
-	it.state.SetText(r.State)
-	switch r.Status {
-	case tasks.Failed:
-		it.state.Importance = widget.DangerImportance
-	case tasks.Running:
-		it.state.Importance = widget.HighImportance
-	default:
-		it.state.Importance = widget.MediumImportance
-	}
-	it.state.Refresh()
-	if r.Progress >= 0 {
-		it.progress.SetValue(r.Progress)
-		it.progress.Show()
-	} else {
-		it.progress.Hide() // La place reste réservée : les lignes gardent leur alignement.
-	}
-	if r.CanRetry {
-		it.retry.OnTapped = func() { v.Retry(r) }
-		it.retry.Enable()
-		it.retry.Show()
-	} else {
-		it.retry.Hide()
-	}
-}
-
 // Retry demande au service de relancer la tâche de la ligne [r].
 func (v *View) Retry(r Row) {
 	if err := tasks.RequestRetry(r.TaskFile, r.ID); err != nil {
-		v.summary.SetText("Relance impossible : " + err.Error())
+		if v.Window != nil {
+			dialog.ShowError(errors.New("Relance impossible : "+err.Error()), v.Window)
+		}
 		return
 	}
 	for i := range v.rows {
 		if v.rows[i].ID == r.ID && v.rows[i].TaskFile == r.TaskFile {
 			v.rows[i].CanRetry = false
 			v.rows[i].State = "Relance demandée : nouvel essai au prochain passage du service"
+			v.rows[i].Brief = "Relance demandée"
 		}
 	}
-	v.list.Refresh()
+	v.refreshList()
+	v.refreshHome()
 }
