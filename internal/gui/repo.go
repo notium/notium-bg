@@ -282,7 +282,7 @@ func (v *View) associateInBackground(address string) {
 	p.busy.Start()
 	go func() {
 		err := v.Associate(context.Background(), address)
-		fyne.Do(func() {
+		v.do(func() {
 			p.busy.Stop()
 			p.busy.Hide()
 			p.add.Enable()

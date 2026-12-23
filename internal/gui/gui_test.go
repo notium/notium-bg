@@ -174,14 +174,19 @@ func TestViewStartsTheServiceWithoutSystemd(t *testing.T) {
 		t.Error("bouton « Démarrer » montré avec systemd")
 	}
 
-	started := make(chan struct{})
-	v.Start = func() error { close(started); return nil }
+	started := false
+	v.Start = func() error { started = true; return nil }
+	after := make(chan func())
+	v.do = func(f func()) { after <- f }
 	v.Refresh()
 	if v.homePage.shown.Command != "" || !v.homePage.start.Visible() {
 		t.Errorf("commande %q, bouton visible : %v", v.homePage.shown.Command, v.homePage.start.Visible())
 	}
 	test.Tap(v.homePage.start)
-	<-started
+	(<-after)() // La suite se passe dans le fil de l'interface, ici celui du test.
+	if !started || v.homePage.start.Disabled() {
+		t.Errorf("démarré : %v, bouton désactivé : %v", started, v.homePage.start.Disabled())
+	}
 
 	unlock, err := instance.Lock(paths.Lock)
 	if err != nil {

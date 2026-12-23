@@ -78,6 +78,9 @@ type View struct {
 	settingsErr error
 	// check vérifie l'accès à un dépôt ; remplacée dans les tests.
 	check func(ctx context.Context, url string) error
+	// do lance une fonction dans le fil de l'interface ; remplacée dans les
+	// tests, où [fyne.Do] la lance dans la goroutine qui l'appelle.
+	do func(func())
 	// confirmCalm demande de confirmer le délai d'une minute ; remplacée
 	// dans les tests.
 	confirmCalm func(done func(ok bool))
@@ -91,7 +94,7 @@ type View struct {
 // sombre.
 func New(app fyne.App, paths Paths) *View {
 	app.Settings().SetTheme(Theme())
-	v := &View{Name: "Notium BG", Unit: "notium-bg", app: app, paths: paths, loc: time.Local, check: gitrepo.Check}
+	v := &View{Name: "Notium BG", Unit: "notium-bg", app: app, paths: paths, loc: time.Local, check: gitrepo.Check, do: fyne.Do}
 	v.newRepoPanel()
 	v.newCalmPanel()
 	v.confirmCalm = v.askCalm
@@ -130,7 +133,7 @@ func (v *View) startInBackground() {
 	v.homePage.start.Disable()
 	go func() {
 		err := v.Start()
-		fyne.Do(func() {
+		v.do(func() {
 			v.homePage.start.Enable()
 			if err != nil && v.Window != nil {
 				dialog.ShowError(errors.New("Démarrage du service impossible : "+err.Error()), v.Window)
