@@ -5,6 +5,9 @@ Logo de Notium, repris de `logos/linux/linux-app-icon_scalable.svg` du dépôt
 couleur de la tuile change, au lieu du gris `#303030` de l'application, pour
 distinguer Notium BG de Notium. La vague blanche n'est pas retouchée.
 
+**Tous droits réservés** : ces icônes ne sont pas couvertes par la licence
+CeCILL v2.1 du logiciel. Voir « Licence » dans le `README.md` du dépôt.
+
 | Fichier | Édition | Tuile |
 |---|---|---|
 | `org.notium.NotiumBG.svg` | Notium BG | violet `#52006f` |

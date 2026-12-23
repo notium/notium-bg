@@ -242,3 +242,7 @@ Les modèles de transcription sont copiés dans la release [`modeles-1`](https:/
 ## Licence
 
 Notium BG est distribué sous licence [CeCILL v2.1](LICENSE).
+
+**Le nom « Notium » et le logo (la vague, sous toutes ses formes et couleurs) ne sont pas couverts par cette licence : tous droits réservés.** Ils peuvent servir à désigner Notium BG, par exemple dans un article, et être redistribués avec une copie non modifiée du logiciel. Une version modifiée doit porter un autre nom et un autre logo.
+
+*The name “Notium” and the logo (the wave, in all its forms and colors) are not covered by the CeCILL license: all rights reserved. They may be used to refer to Notium BG and redistributed with unmodified copies of the software. Modified versions must use another name and another logo.*
