@@ -24,7 +24,7 @@ Une mise à jour garde les réglages, les dépôts associés, les modèles et l'
 
 Le script est prévu pour Ubuntu 26.04 LTS et pour Linux Mint 27 (bureau Cinnamon, sur la base d'Ubuntu 26.04) : Linux Mint prend ses paquets chez Ubuntu et démarre lui aussi avec systemd, si bien que l'installation, le service utilisateur et l'entrée du menu sont les mêmes ; sous Cinnamon, la touche Super ouvre le menu, où « Notium BG » se trouve dans Accessoires. Le script affiche le système trouvé et prévient s'il ne s'agit ni d'Ubuntu ni d'un système bâti dessus.
 
-Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v0.5.0` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour tout retirer du poste : commande, service, entrée du menu, clé SSH, réglages, copie locale des notes, état des transcriptions, journal et modèles (sauf si l'autre édition, Notium BG ou [Notium BG dev](#notium-bg-dev), est encore installée et s'en sert). Vos notes restent dans le dépôt distant.
+Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v1.0.0` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour tout retirer du poste : commande, service, entrée du menu, clé SSH, réglages, copie locale des notes, état des transcriptions, journal et modèles (sauf si l'autre édition, Notium BG ou [Notium BG dev](#notium-bg-dev), est encore installée et s'en sert). Vos notes restent dans le dépôt distant.
 
 ## Installation (Windows 10 ou 11)
 
@@ -116,7 +116,7 @@ go test ./...                 # tous les tests, à lancer avant chaque construct
 go vet ./...                  # analyse statique
 gofmt -l $(git ls-files '*.go' ':!vendor')   # format : aucune sortie attendue
 go run ./tool/sbom -check     # SBOM à jour
-go build -ldflags "-X main.version=0.5.0" ./cmd/notium-bg
+go build -ldflags "-X main.version=1.0.0" ./cmd/notium-bg
 ./notium-bg -version
 ```
 
@@ -140,7 +140,7 @@ Pour Windows, `notium-bg.exe` se construit sous Linux (Ubuntu 24.04), avec `g++-
 
 ```sh
 CIBLE=windows tool/deps/build.sh
-tool/windows/build.sh 0.5.0       # dist/windows/notium-bg.exe
+tool/windows/build.sh 1.0.0       # dist/windows/notium-bg.exe
 ```
 
 Pour trouver la fenêtre de suivi dans les applications d'Ubuntu ou de Linux Mint (touche Super, puis « Notium BG ») :
