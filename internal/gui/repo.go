@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,134 +15,204 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/notium/notium-bg/internal/gitrepo"
+	"github.com/notium/notium-bg/internal/repos"
 	"github.com/notium/notium-bg/internal/settings"
 )
 
 // CheckTimeout borne la vérification de l'accès à un dépôt.
 const CheckTimeout = 30 * time.Second
 
-// repoPanel est la partie « Dépôt des notes » de la fenêtre.
+// visibleRepos est le nombre de dépôts montrés sans défiler, pour laisser la
+// place à la liste des transcriptions.
+const visibleRepos = 3
+
+// repoPanel est la partie « Dépôts des notes » de la fenêtre.
 type repoPanel struct {
-	url       *widget.Label
-	sync      *widget.Label
-	associate *widget.Button
-	dissolve  *widget.Button
-	busy      *widget.ProgressBarInfinite
+	add    *widget.Button
+	busy   *widget.ProgressBarInfinite
+	info   *widget.Label
+	rows   []*repoRow
+	box    *fyne.Container
+	scroll *container.Scroll
+}
+
+// repoRow est la ligne d'un dépôt associé.
+type repoRow struct {
+	url      string
+	name     *widget.Label
+	sync     *widget.Label
+	dissolve *widget.Button
+	content  fyne.CanvasObject
 }
 
 func (v *View) newRepoPanel() {
-	p := &repoPanel{
-		url:  widget.NewLabelWithStyle("", fyne.TextAlignLeading, fyne.TextStyle{Monospace: true}),
-		sync: widget.NewLabel(""),
-		busy: widget.NewProgressBarInfinite(),
-	}
-	p.url.Truncation = fyne.TextTruncateEllipsis
-	p.sync.Truncation = fyne.TextTruncateEllipsis
-	p.associate = widget.NewButtonWithIcon("Associer un dépôt…", theme.ContentAddIcon(), v.askRepo)
-	p.dissolve = widget.NewButtonWithIcon("Dissocier", theme.ContentClearIcon(), v.askDissociate)
+	p := &repoPanel{info: widget.NewLabel(""), busy: widget.NewProgressBarInfinite(), box: container.NewVBox()}
+	p.info.Wrapping = fyne.TextWrapWord
+	p.add = widget.NewButtonWithIcon("Ajouter un dépôt…", theme.ContentAddIcon(), v.askRepo)
 	p.busy.Hide()
 	p.busy.Stop()
-	v.repo = p
+	p.scroll = container.NewVScroll(p.box)
+	p.scroll.Hide()
+	v.repos = p
 }
 
-func (v *View) repoContent() fyne.CanvasObject {
-	p := v.repo
-	title := widget.NewLabelWithStyle("Dépôt des notes", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	buttons := container.NewHBox(p.associate, p.dissolve)
-	return container.NewVBox(
-		container.NewBorder(nil, nil, title, buttons, p.url),
-		container.NewStack(p.sync, p.busy))
+func (v *View) reposContent() fyne.CanvasObject {
+	p := v.repos
+	title := widget.NewLabelWithStyle("Dépôts des notes", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	return container.NewVBox(container.NewBorder(nil, nil, title, p.add), p.busy, p.info, p.scroll)
 }
 
-// refreshRepo relit les réglages et l'état du service.
-func (v *View) refreshRepo() {
-	p := v.repo
-	s, err := settings.Read(v.paths.Settings)
-	if err != nil {
-		p.url.SetText("Réglages illisibles : " + err.Error())
+func (v *View) newRepoRow(url string) *repoRow {
+	r := &repoRow{url: url, name: widget.NewLabelWithStyle("", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}), sync: widget.NewLabel("")}
+	address := widget.NewLabelWithStyle(url, fyne.TextAlignLeading, fyne.TextStyle{Monospace: true})
+	address.Truncation = fyne.TextTruncateEllipsis
+	r.dissolve = widget.NewButtonWithIcon("Dissocier", theme.ContentClearIcon(), func() { v.askDissociate(url) })
+	r.content = container.NewBorder(nil, nil, r.name, container.NewHBox(r.sync, r.dissolve), address)
+	return r
+}
+
+// setRepos montre une ligne par dépôt de [urls].
+func (p *repoPanel) setRepos(v *View, urls []string) {
+	if slices.EqualFunc(p.rows, urls, func(r *repoRow, url string) bool { return r.url == url }) {
 		return
 	}
-	v.associated = s.Repo
-	status, _ := settings.ReadStatus(v.paths.Status)
-	v.status, v.failure = status, ""
-	if status.Error != "" && (status.Repo == s.Repo || status.Repo == "") {
-		v.failure = status.Error
+	p.rows, p.box.Objects = nil, nil
+	for _, url := range urls {
+		r := v.newRepoRow(url)
+		r.name.SetText(repos.Name(url, urls))
+		p.rows = append(p.rows, r)
+		p.box.Add(r.content)
 	}
-	v.refreshCalm(s)
-	p.sync.Importance = widget.MediumImportance
-	if s.Repo == "" {
-		p.url.SetText("Aucun dépôt associé")
-		p.associate.SetText("Associer un dépôt…")
-		p.dissolve.Disable()
-		switch {
-		case status.Repo == "":
-			p.sync.SetText("Associez le dépôt de vos notes, le même que dans Notium.")
-		case v.running: // Le service n'a pas encore vu la dissociation.
-			p.sync.SetText("Dissociation en cours : le service supprime son clone et l'état des transcriptions.")
-		default:
-			p.sync.SetText("Dissocié. Le clone et l'état des transcriptions seront supprimés au démarrage du service.")
-		}
+	p.box.Refresh()
+	if len(urls) == 0 {
+		p.scroll.Hide()
 	} else {
-		p.url.SetText(s.Repo)
-		p.associate.SetText("Changer…")
-		p.dissolve.Enable()
-		p.sync.SetText(syncText(s.Repo, status, v.loc))
-		if status.Repo == s.Repo && status.Error != "" {
-			p.sync.Importance = widget.DangerImportance
+		height := float32(0)
+		for _, r := range p.rows[:min(len(urls), visibleRepos)] {
+			height += r.content.MinSize().Height + theme.Padding()
 		}
+		p.scroll.SetMinSize(fyne.NewSize(0, height-theme.Padding()))
+		p.scroll.Show()
 	}
-	p.sync.Refresh()
+	if v.root != nil {
+		v.top.Refresh()
+		v.root.Refresh()
+	}
 }
 
+func (p *repoPanel) setInfo(text string) {
+	p.info.SetText(text)
+	if text == "" {
+		p.info.Hide()
+	} else {
+		p.info.Show()
+	}
+}
+
+// refreshRepos relit les réglages et l'état du service pour chaque dépôt.
+func (v *View) refreshRepos() {
+	p := v.repos
+	s, err := settings.Read(v.paths.Settings)
+	if err != nil {
+		p.setInfo("Réglages illisibles : " + err.Error())
+		return
+	}
+	v.associated, v.failures = s.Repos, nil
+	v.refreshCalm(s)
+	p.setRepos(v, s.Repos)
+	for _, r := range p.rows {
+		status, _ := settings.ReadStatus(repos.DirOf(v.paths.State, r.url).Status())
+		r.sync.Importance = widget.MediumImportance
+		if status.Error != "" && status.Repo == r.url {
+			r.sync.Importance = widget.DangerImportance
+			f := Failure{Status: status}
+			if len(s.Repos) > 1 {
+				f.Name = repos.Name(r.url, s.Repos)
+			}
+			v.failures = append(v.failures, f)
+		}
+		r.sync.SetText(syncText(r.url, status, v.loc))
+	}
+	leftovers, _ := repos.Orphans(v.paths.State, s.Repos)
+	switch {
+	case len(leftovers) > 0 && v.running: // Le service n'a pas encore vu la dissociation.
+		p.setInfo("Dissociation en cours : le service supprime son clone et l'état des transcriptions.")
+	case len(leftovers) > 0:
+		p.setInfo("Dissocié. Le clone et l'état des transcriptions seront supprimés au démarrage du service.")
+	case len(s.Repos) == 0:
+		p.setInfo("Aucun dépôt associé. Ajoutez le dépôt de vos notes, le même que dans Notium.")
+	default:
+		p.setInfo("")
+	}
+}
+
+// syncText résume l'état du dépôt [repo] ; le bandeau détaille un échec.
 func syncText(repo string, s settings.Status, loc *time.Location) string {
 	switch {
 	case s.Repo != repo || s.Checked.IsZero():
-		return "En attente du service : le dépôt sera cloné à son prochain passage."
+		return "En attente du service"
 	case s.Error != "" && !s.Synced.IsZero():
-		return "Dernier passage " + Ago(s.Checked, loc) + " en échec, dernière synchronisation réussie " + Ago(s.Synced, loc)
+		return "En échec " + Ago(s.Checked, loc) + ", synchronisé " + Ago(s.Synced, loc)
 	case s.Error != "":
-		return "Dernier passage " + Ago(s.Checked, loc) + " en échec, jamais synchronisé"
+		return "En échec " + Ago(s.Checked, loc) + ", jamais synchronisé"
 	case !s.Synced.IsZero():
 		return "Synchronisé " + Ago(s.Synced, loc)
 	}
 	return ""
 }
 
-// Associate vérifie l'accès au dépôt [url], puis l'enregistre dans les
-// réglages : le service le clonera à son prochain passage.
+// Associate vérifie l'accès au dépôt [url], puis l'ajoute aux réglages : le
+// service le clonera à son prochain passage. Un dépôt déjà associé, même sous
+// une autre adresse, est refusé.
 func (v *View) Associate(ctx context.Context, url string) error {
 	url = strings.TrimSpace(url)
 	if url == "" {
 		return errors.New("indiquez l'adresse du dépôt")
 	}
+	if err := v.refuseDuplicate(url); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(ctx, CheckTimeout)
 	defer cancel()
 	if err := v.check(ctx, url); err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return errors.New("le dépôt ne répond pas")
+			return errors.New("accès au dépôt impossible : le dépôt ne répond pas")
 		}
-		return errors.New(gitrepo.Explain(err))
+		return errors.New("accès au dépôt impossible : " + gitrepo.Explain(err))
 	}
-	return v.saveRepo(url)
+	return v.saveRepos(func(urls []string) []string { return append(urls, url) })
 }
 
-// Dissociate retire le dépôt des réglages, le seul endroit où il est
-// enregistré : le service arrête aussitôt le travail en cours, puis supprime
-// son clone et l'état des transcriptions. Les notes et les
-// transcriptions déjà envoyées restent dans le dépôt, et les autres réglages
-// sont gardés.
-func (v *View) Dissociate() error {
-	return v.saveRepo("")
+func (v *View) refuseDuplicate(url string) error {
+	s, _ := settings.Read(v.paths.Settings)
+	for _, u := range s.Repos {
+		if repos.Same(u, url) {
+			return errors.New("ce dépôt est déjà dans la liste : " + u)
+		}
+	}
+	return nil
 }
 
-// saveRepo change le dépôt des réglages et garde les autres ; un fichier
-// illisible est remplacé.
-func (v *View) saveRepo(url string) error {
+// Dissociate retire le dépôt [url] des réglages, le seul endroit où il est
+// enregistré : le service arrête aussitôt son travail en cours sur ce dépôt,
+// puis supprime son clone et l'état de ses transcriptions. Les notes et les
+// transcriptions déjà envoyées restent dans le dépôt ; les autres dépôts et
+// les autres réglages sont gardés.
+func (v *View) Dissociate(url string) error {
+	return v.saveRepos(func(urls []string) []string {
+		return slices.DeleteFunc(urls, func(u string) bool { return u == url })
+	})
+}
+
+// saveRepos change la liste des dépôts et garde les autres réglages. Des
+// réglages illisibles ne sont pas remplacés : les autres dépôts y sont
+// peut-être encore.
+func (v *View) saveRepos(change func([]string) []string) error {
 	s, err := settings.Read(v.paths.Settings)
 	if err != nil {
-		s = settings.Settings{}
+		return errors.New("réglages illisibles (" + v.paths.Settings + ") : " + err.Error())
 	}
-	s.Repo = url
+	s.Repos = change(s.Repos)
 	return settings.Write(v.paths.Settings, s)
 }
 
@@ -151,7 +222,6 @@ func (v *View) askRepo() {
 	}
 	entry := widget.NewEntry()
 	entry.SetPlaceHolder("git@github.com:moi/mes-notes.git")
-	entry.SetText(v.associated)
 	text := "Adresse SSH du dépôt, la même que dans Notium."
 	if v.PublicKey == "" {
 		text += " La clé SSH doit servir sans phrase de passe à saisir."
@@ -162,13 +232,8 @@ func (v *View) askRepo() {
 	if v.PublicKey != "" {
 		items = append(items, widget.NewFormItem("Clé SSH", v.keyContent()))
 	}
-	if v.associated != "" {
-		warn := widget.NewLabel("Le clone et l'état des transcriptions de l'ancien dépôt seront supprimés. Ce qui y a été envoyé reste dans le dépôt.")
-		warn.Wrapping = fyne.TextWrapWord
-		items = append(items, widget.NewFormItem("", warn))
-	}
-	d := dialog.NewForm("Dépôt des notes", "Associer", "Annuler", items, func(ok bool) {
-		if ok && strings.TrimSpace(entry.Text) != v.associated {
+	d := dialog.NewForm("Ajouter un dépôt des notes", "Ajouter", "Annuler", items, func(ok bool) {
+		if ok {
 			v.associateInBackground(entry.Text)
 		}
 	}, v.Window)
@@ -184,7 +249,8 @@ const githubKeysURL = "https://github.com/settings/ssh/new"
 func (v *View) keyContent() fyne.CanvasObject {
 	key := widget.NewLabelWithStyle(v.PublicKey, fyne.TextAlignLeading, fyne.TextStyle{Monospace: true})
 	key.Truncation = fyne.TextTruncateEllipsis
-	help := widget.NewLabel("La première fois, copiez cette clé et ajoutez-la à votre compte GitHub, ou à celui qui héberge vos notes.")
+	help := widget.NewLabel("La première fois, copiez cette clé et ajoutez-la à votre compte GitHub, ou à celui qui héberge vos notes. " +
+		"Elle ouvre alors tous les dépôts de ce compte. Pour un dépôt d'un autre compte GitHub, invitez-y le vôtre comme collaborateur, avec le droit d'écriture.")
 	help.Wrapping = fyne.TextWrapWord
 	var copyKey *widget.Button
 	copyKey = widget.NewButtonWithIcon("Copier la clé", theme.ContentCopyIcon(), func() {
@@ -200,10 +266,8 @@ func (v *View) keyContent() fyne.CanvasObject {
 }
 
 func (v *View) associateInBackground(address string) {
-	p := v.repo
-	p.associate.Disable()
-	p.dissolve.Disable()
-	p.sync.Hide()
+	p := v.repos
+	p.add.Disable()
 	p.busy.Show()
 	p.busy.Start()
 	go func() {
@@ -211,12 +275,11 @@ func (v *View) associateInBackground(address string) {
 		fyne.Do(func() {
 			p.busy.Stop()
 			p.busy.Hide()
-			p.sync.Show()
-			p.associate.Enable()
+			p.add.Enable()
 			if err != nil {
-				text := "Accès au dépôt impossible : " + err.Error()
-				if v.PublicKey != "" && keyRefused(err.Error()) {
-					text += "\n\n" + addKeyHint
+				text := "Ajout impossible : " + err.Error()
+				if h := hint(err.Error(), true); v.PublicKey != "" && h != "" {
+					text += "\n\n" + h
 				}
 				dialog.ShowError(errors.New(text), v.Window)
 			}
@@ -225,17 +288,18 @@ func (v *View) associateInBackground(address string) {
 	}()
 }
 
-func (v *View) askDissociate() {
+func (v *View) askDissociate(url string) {
 	if v.Window == nil {
 		return
 	}
-	dialog.ShowConfirm("Dissocier le dépôt",
-		v.Name+" cessera de transcrire les notes de ce dépôt, et supprimera son clone et l'état des transcriptions. Les notes et les transcriptions déjà envoyées restent dans le dépôt.",
+	name := repos.Name(url, v.associated)
+	dialog.ShowConfirm("Dissocier « "+name+" »",
+		v.Name+" cessera de transcrire les notes de ce dépôt, et supprimera son clone et l'état de ses transcriptions.\nLes notes et les transcriptions déjà envoyées restent dans le dépôt.",
 		func(ok bool) {
 			if !ok {
 				return
 			}
-			if err := v.Dissociate(); err != nil {
+			if err := v.Dissociate(url); err != nil {
 				dialog.ShowError(err, v.Window)
 			}
 			v.Refresh()

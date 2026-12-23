@@ -18,12 +18,24 @@ import (
 	"github.com/notium/notium-bg/internal/tasks"
 )
 
+// RepoTasks sont les tâches d'un dépôt.
+type RepoTasks struct {
+	// Name est le nom du dépôt à montrer ; vide s'il n'y en a qu'un.
+	Name string
+	// State est le fichier de ces tâches.
+	State string
+	Tasks []tasks.Task
+}
+
 // Row est une ligne de la liste des tâches.
 type Row struct {
-	ID     string
-	Title  string
-	Detail string
-	Status tasks.Status
+	ID string
+	// TaskFile est le fichier de la tâche : deux dépôts peuvent avoir des tâches
+	// de même identifiant.
+	TaskFile string
+	Title    string
+	Detail   string
+	Status   tasks.Status
 	// State est l'état en clair, avec la raison s'il y en a une.
 	State string
 	// Progress est l'avancée entre 0 et 1, ou -1 s'il n'y a pas de barre.
@@ -36,9 +48,19 @@ var order = map[tasks.Status]int{
 	tasks.Running: 0, tasks.Todo: 1, tasks.Waiting: 2, tasks.Failed: 3, tasks.Done: 4, tasks.Dropped: 5,
 }
 
-// Rows prépare les lignes de [list], les heures en [loc].
-func Rows(list []tasks.Task, loc *time.Location) []Row {
-	sorted := append([]tasks.Task(nil), list...)
+// Rows prépare les lignes des tâches de [lists], tous dépôts confondus, les
+// heures en [loc].
+func Rows(lists []RepoTasks, loc *time.Location) []Row {
+	type entry struct {
+		tasks.Task
+		repo *RepoTasks
+	}
+	var sorted []entry
+	for i := range lists {
+		for _, t := range lists[i].Tasks {
+			sorted = append(sorted, entry{t, &lists[i]})
+		}
+	}
 	sort.SliceStable(sorted, func(a, b int) bool {
 		if order[sorted[a].Status] != order[sorted[b].Status] {
 			return order[sorted[a].Status] < order[sorted[b].Status]
@@ -49,8 +71,13 @@ func Rows(list []tasks.Task, loc *time.Location) []Row {
 		return path.Base(sorted[a].Voice) < path.Base(sorted[b].Voice) // Les plus anciennes d'abord.
 	})
 	rows := make([]Row, 0, len(sorted))
-	for _, t := range sorted {
-		rows = append(rows, row(t, loc))
+	for _, e := range sorted {
+		r := row(e.Task, loc)
+		r.TaskFile = e.repo.State
+		if e.repo.Name != "" {
+			r.Detail = strings.TrimSuffix(e.repo.Name+" · "+r.Detail, " · ")
+		}
+		rows = append(rows, r)
 	}
 	return rows
 }

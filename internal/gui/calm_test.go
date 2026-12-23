@@ -13,7 +13,7 @@ const testRepo = "git@github.com:moi/notes.git"
 
 func calmView(t *testing.T) (*View, Paths) {
 	v, paths := repoView(t)
-	if err := settings.Write(paths.Settings, settings.Settings{Repo: testRepo}); err != nil {
+	if err := settings.Write(paths.Settings, settings.Settings{Repos: []string{testRepo}}); err != nil {
 		t.Fatal(err)
 	}
 	v.Window = v.app.NewWindow("test")
@@ -28,8 +28,8 @@ func savedCalm(t *testing.T, paths Paths) time.Duration {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Repo != testRepo {
-		t.Errorf("dépôt associé perdu : %q", s.Repo)
+	if !slices.Equal(s.Repos, []string{testRepo}) {
+		t.Errorf("dépôt associé perdu : %q", s.Repos)
 	}
 	return s.Calm()
 }
@@ -99,10 +99,10 @@ func TestConfirmationDialogIsShown(t *testing.T) {
 func TestRepositoryChangesKeepTheCalm(t *testing.T) {
 	v, paths := calmView(t)
 	v.calm.choice.SetSelected("5 minutes")
-	if err := v.Dissociate(); err != nil {
+	if err := v.Dissociate(testRepo); err != nil {
 		t.Fatal(err)
 	}
-	if s, _ := settings.Read(paths.Settings); s.Repo != "" || s.Calm() != 5*time.Minute {
+	if s, _ := settings.Read(paths.Settings); len(s.Repos) != 0 || s.Calm() != 5*time.Minute {
 		t.Errorf("après dissociation : %+v", s)
 	}
 }

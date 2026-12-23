@@ -3,6 +3,7 @@ package gui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -16,20 +17,20 @@ import (
 
 	"github.com/notium/notium-bg/internal/gitrepo"
 	"github.com/notium/notium-bg/internal/instance"
-	"github.com/notium/notium-bg/internal/settings"
+	"github.com/notium/notium-bg/internal/repos"
 	"github.com/notium/notium-bg/internal/tasks"
 )
 
 // Paths sont les fichiers lus par l'interface.
 type Paths struct {
-	State   string // état des tâches (taches.json)
+	// State est le dossier d'état, où le service écrit ce qu'il sait de chaque
+	// dépôt (package repos).
+	State   string
 	Lock    string // verrou du service
 	Journal string // dossier du journal
-	// Settings est le fichier des réglages (dépôt associé, délai sans
+	// Settings est le fichier des réglages (dépôts associés, délai sans
 	// modification), écrit par la fenêtre et lu par le service.
 	Settings string
-	// Status est l'état du service (synchronisation), écrit par le service.
-	Status string
 }
 
 // View est le contenu de la fenêtre de suivi.
@@ -62,16 +63,15 @@ type View struct {
 	list      *widget.List
 	empty     *widget.Label
 	rows      []Row
-	repo      *repoPanel
+	repos     *repoPanel
 	calm      *calmPanel
-	// associated est le dépôt des réglages, running l'état du service, au
+	// associated sont les dépôts des réglages, running l'état du service, au
 	// dernier rafraîchissement.
-	associated string
+	associated []string
 	running    bool
-	// status est l'état du service au dernier rafraîchissement ; failure
-	// est son erreur si elle concerne le dépôt suivi, sinon "".
-	status  settings.Status
-	failure string
+	// failures sont les dépôts associés dont le dernier passage a échoué, au
+	// dernier rafraîchissement.
+	failures []Failure
 	// check vérifie l'accès à un dépôt ; remplacée dans les tests.
 	check func(ctx context.Context, url string) error
 	// confirmCalm demande de confirmer le délai d'une minute ; remplacée
@@ -112,7 +112,7 @@ func (v *View) Content() fyne.CanvasObject {
 		v.app.OpenURL(fileURL(v.paths.Journal))
 	})
 	header := container.NewBorder(nil, nil, nil, container.NewHBox(v.start, journal), container.NewVBox(v.service, v.summary))
-	v.top = container.NewVBox(v.alert, header, widget.NewSeparator(), v.repoContent(), v.calmContent(), widget.NewSeparator())
+	v.top = container.NewVBox(v.alert, header, widget.NewSeparator(), v.reposContent(), v.calmContent(), widget.NewSeparator())
 	v.root = container.NewBorder(v.top, nil, nil, nil, container.NewStack(v.empty, v.list))
 	return v.root
 }
@@ -152,9 +152,6 @@ func (v *View) startInBackground() {
 
 // Refresh relit l'état des tâches et le verrou du service.
 func (v *View) Refresh() {
-	list, err := tasks.Read(v.paths.State)
-	v.Err = err
-	v.rows = Rows(list, v.loc)
 	v.running = instance.Running(v.paths.Lock)
 	if v.running {
 		v.service.SetText("Service actif")
@@ -168,9 +165,15 @@ func (v *View) Refresh() {
 	} else {
 		v.start.Hide()
 	}
-	v.refreshRepo()
-	if v.failure != "" {
+	v.refreshRepos()
+	lists, err := v.readTasks()
+	v.Err = err
+	v.rows = Rows(lists, v.loc)
+	if n := len(v.failures); n > 0 {
 		v.service.SetText("Service en échec : les notes vocales ne sont plus transcrites")
+		if n < len(v.associated) {
+			v.service.SetText(fmt.Sprintf("Service actif, %d dépôt%s sur %d en échec", n, plural(n), len(v.associated)))
+		}
 		if !v.running {
 			v.service.SetText(v.stopped("Service arrêté après un échec"))
 		}
@@ -178,7 +181,11 @@ func (v *View) Refresh() {
 	}
 	v.service.Refresh()
 	v.refreshAlert()
-	summary := Summary(list)
+	var all []tasks.Task
+	for _, l := range lists {
+		all = append(all, l.Tasks...)
+	}
+	summary := Summary(all)
 	if err != nil {
 		summary = "État des tâches illisible : " + err.Error()
 	}
@@ -189,6 +196,32 @@ func (v *View) Refresh() {
 		v.empty.Hide()
 	}
 	v.list.Refresh()
+}
+
+// readTasks lit les tâches des dépôts associés. Un état illisible n'empêche
+// pas de montrer les autres.
+func (v *View) readTasks() ([]RepoTasks, error) {
+	var lists []RepoTasks
+	var failed error
+	for _, url := range v.associated {
+		l := RepoTasks{State: repos.DirOf(v.paths.State, url).Tasks()}
+		if len(v.associated) > 1 {
+			l.Name = repos.Name(url, v.associated)
+		}
+		var err error
+		if l.Tasks, err = tasks.Read(l.State); err != nil && failed == nil {
+			failed = err
+		}
+		lists = append(lists, l)
+	}
+	return lists, failed
+}
+
+func plural(n int) string {
+	if n > 1 {
+		return "s"
+	}
+	return ""
 }
 
 // Rows rend les lignes affichées.
@@ -249,7 +282,7 @@ func (v *View) fill(id widget.ListItemID, o fyne.CanvasObject) {
 		it.progress.Hide() // La place reste réservée : les lignes gardent leur alignement.
 	}
 	if r.CanRetry {
-		it.retry.OnTapped = func() { v.Retry(r.ID) }
+		it.retry.OnTapped = func() { v.Retry(r) }
 		it.retry.Enable()
 		it.retry.Show()
 	} else {
@@ -257,14 +290,14 @@ func (v *View) fill(id widget.ListItemID, o fyne.CanvasObject) {
 	}
 }
 
-// Retry demande au service de relancer la tâche [id].
-func (v *View) Retry(id string) {
-	if err := tasks.RequestRetry(v.paths.State, id); err != nil {
+// Retry demande au service de relancer la tâche de la ligne [r].
+func (v *View) Retry(r Row) {
+	if err := tasks.RequestRetry(r.TaskFile, r.ID); err != nil {
 		v.summary.SetText("Relance impossible : " + err.Error())
 		return
 	}
 	for i := range v.rows {
-		if v.rows[i].ID == id {
+		if v.rows[i].ID == r.ID && v.rows[i].TaskFile == r.TaskFile {
 			v.rows[i].CanRetry = false
 			v.rows[i].State = "Relance demandée : nouvel essai au prochain passage du service"
 		}

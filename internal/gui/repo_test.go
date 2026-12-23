@@ -3,7 +3,9 @@ package gui
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/notium/notium-bg/internal/instance"
+	"github.com/notium/notium-bg/internal/repos"
 	"github.com/notium/notium-bg/internal/settings"
 )
 
@@ -20,27 +23,52 @@ func repoView(t *testing.T) (*View, Paths) {
 	test.NewTempApp(t)
 	dir := t.TempDir()
 	paths := Paths{
-		State: filepath.Join(dir, "taches.json"), Lock: filepath.Join(dir, "notium-bg.lock"), Journal: dir,
-		Settings: filepath.Join(dir, "config", "reglages.json"), Status: filepath.Join(dir, "service.json"),
+		State: dir, Lock: filepath.Join(dir, "notium-bg.lock"), Journal: dir,
+		Settings: filepath.Join(dir, "config", "reglages.json"),
 	}
 	v := New(test.NewTempApp(t), paths)
 	test.NewTempWindow(t, v.Content())
 	return v, paths
 }
 
+// associate associe [urls], comme la fenêtre.
+func associate(t *testing.T, paths Paths, urls ...string) {
+	t.Helper()
+	if err := settings.Write(paths.Settings, settings.Settings{Repos: urls}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// writeStatus écrit l'état d'un dépôt, comme le service.
+func writeStatus(t *testing.T, paths Paths, s settings.Status) {
+	t.Helper()
+	if err := settings.WriteStatus(repos.DirOf(paths.State, s.Repo).Status(), s); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func associated(t *testing.T, paths Paths) []string {
+	t.Helper()
+	s, err := settings.Read(paths.Settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s.Repos
+}
+
 func TestAssociateChecksAccessBeforeSaving(t *testing.T) {
 	v, paths := repoView(t)
 	v.Refresh()
-	if v.repo.url.Text != "Aucun dépôt associé" || !v.repo.dissolve.Disabled() {
-		t.Errorf("sans dépôt : %q", v.repo.url.Text)
+	if !strings.HasPrefix(v.repos.info.Text, "Aucun dépôt associé") || len(v.repos.rows) != 0 {
+		t.Errorf("sans dépôt : %q", v.repos.info.Text)
 	}
 
 	v.check = func(context.Context, string) error { return errors.New("git ls-remote : code 128") }
 	if err := v.Associate(context.Background(), "git@github.com:moi/notes.git"); err == nil || !strings.Contains(err.Error(), "code 128") {
 		t.Errorf("accès refusé : %v", err)
 	}
-	if s, _ := settings.Read(paths.Settings); s.Repo != "" {
-		t.Errorf("dépôt enregistré malgré l'échec : %q", s.Repo)
+	if got := associated(t, paths); len(got) != 0 {
+		t.Errorf("dépôt enregistré malgré l'échec : %q", got)
 	}
 	if err := v.Associate(context.Background(), "  "); err == nil {
 		t.Error("adresse vide acceptée")
@@ -51,12 +79,12 @@ func TestAssociateChecksAccessBeforeSaving(t *testing.T) {
 	if err := v.Associate(context.Background(), " git@github.com:moi/notes.git\n"); err != nil {
 		t.Fatal(err)
 	}
-	if s, _ := settings.Read(paths.Settings); s.Repo != "git@github.com:moi/notes.git" || checked != s.Repo {
-		t.Errorf("réglages %q, vérifié %q", s.Repo, checked)
+	if got := associated(t, paths); !slices.Equal(got, []string{testRepo}) || checked != testRepo {
+		t.Errorf("réglages %q, vérifié %q", got, checked)
 	}
 	v.Refresh()
-	if v.repo.url.Text != "git@github.com:moi/notes.git" || v.repo.dissolve.Disabled() || !strings.HasPrefix(v.repo.sync.Text, "En attente du service") {
-		t.Errorf("après association : %q, %q", v.repo.url.Text, v.repo.sync.Text)
+	if len(v.repos.rows) != 1 || v.repos.rows[0].name.Text != "notes" || !strings.HasPrefix(v.repos.rows[0].sync.Text, "En attente du service") || v.repos.info.Visible() {
+		t.Errorf("après association : %+v, %q", v.repos.rows, v.repos.info.Text)
 	}
 }
 
@@ -74,19 +102,19 @@ func TestBug20261220RepoPanelShowsTheServiceStatusAnyDay(t *testing.T) {
 
 	v, paths := repoView(t)
 	repo := "git@github.com:moi/notes.git"
-	settings.Write(paths.Settings, settings.Settings{Repo: repo})
+	associate(t, paths, repo)
 	now := frozen
 
-	settings.WriteStatus(paths.Status, settings.Status{Repo: repo, Checked: now, Synced: now})
+	writeStatus(t, paths, settings.Status{Repo: repo, Checked: now, Synced: now})
 	v.Refresh()
-	if !strings.HasPrefix(v.repo.sync.Text, "Synchronisé à ") {
-		t.Errorf("synchronisé : %q", v.repo.sync.Text)
+	if !strings.HasPrefix(v.repos.rows[0].sync.Text, "Synchronisé à ") {
+		t.Errorf("synchronisé : %q", v.repos.rows[0].sync.Text)
 	}
 
-	settings.WriteStatus(paths.Status, settings.Status{Repo: repo, Checked: now, Error: "clonage : git clone : code 128 : Permission denied (publickey)."})
+	writeStatus(t, paths, settings.Status{Repo: repo, Checked: now, Error: "clonage : git clone : code 128 : Permission denied (publickey)."})
 	v.Refresh()
-	if !strings.Contains(v.repo.sync.Text, "en échec, jamais synchronisé") {
-		t.Errorf("échec : %q", v.repo.sync.Text)
+	if !strings.Contains(v.repos.rows[0].sync.Text, "jamais synchronisé") {
+		t.Errorf("échec : %q", v.repos.rows[0].sync.Text)
 	}
 	if a := v.Alert(); !strings.Contains(a, "clonage") || !strings.Contains(a, "publickey") {
 		t.Errorf("bandeau : %q", a)
@@ -99,9 +127,9 @@ func TestBug20261220RepoPanelShowsTheServiceStatusAnyDay(t *testing.T) {
 func TestBug20261219GitFailureShownInBanner(t *testing.T) {
 	v, paths := repoView(t)
 	repo := "git@github.com:moi/notes.git"
-	settings.Write(paths.Settings, settings.Settings{Repo: repo})
+	associate(t, paths, repo)
 	start := time.Now().Add(-10 * time.Minute)
-	settings.WriteStatus(paths.Status, settings.Status{Repo: repo, Checked: time.Now(), Synced: start,
+	writeStatus(t, paths, settings.Status{Repo: repo, Checked: time.Now(), Synced: start,
 		Error:    "synchronisation : git fetch : code 128 (clé SSH refusée ou indisponible) : git@github.com: Permission denied (publickey).",
 		Failures: 3, FailingSince: start})
 	v.Refresh()
@@ -115,42 +143,104 @@ func TestBug20261219GitFailureShownInBanner(t *testing.T) {
 		t.Errorf("en-tête : %q", v.service.Text)
 	}
 
-	settings.WriteStatus(paths.Status, settings.Status{Repo: repo, Checked: time.Now(), Synced: time.Now()})
+	writeStatus(t, paths, settings.Status{Repo: repo, Checked: time.Now(), Synced: time.Now()})
 	v.Refresh()
 	if v.Alert() != "" || v.alert.Visible() || v.service.Importance == widget.DangerImportance {
 		t.Errorf("bandeau après un passage réussi : %q, %q", v.Alert(), v.service.Text)
 	}
 }
 
-// Un échec sur l'ancien dépôt ne compte pas, même écrit après le changement de
-// dépôt par un passage qui finissait ; un échec sur le dépôt associé, si.
-func TestBannerIgnoresAnOldRepository(t *testing.T) {
+// Un échec sur un dépôt dissocié ne compte pas, même écrit après la
+// dissociation par un passage qui finissait.
+func TestBannerIgnoresADissociatedRepository(t *testing.T) {
 	v, paths := repoView(t)
-	settings.WriteStatus(paths.Status, settings.Status{Repo: "git@github.com:moi/ancien.git", Checked: time.Now().Add(time.Second), Error: "clonage : git clone : code 128"})
-	settings.Write(paths.Settings, settings.Settings{Repo: "git@github.com:moi/notes.git"})
+	writeStatus(t, paths, settings.Status{Repo: "git@github.com:moi/ancien.git", Checked: time.Now(), Error: "clonage : git clone : code 128"})
+	associate(t, paths, testRepo)
 	v.Refresh()
 	if v.Alert() != "" {
 		t.Errorf("bandeau pour l'ancien dépôt : %q", v.Alert())
 	}
-	settings.WriteStatus(paths.Status, settings.Status{Repo: "git@github.com:moi/notes.git", Checked: time.Now().Add(time.Second), Error: "clonage : git clone : code 128"})
+}
+
+// Plusieurs dépôts (demande de Bertrand du 22/12/2026) : la fenêtre les liste
+// tous, et dit lequel échoue sans mettre tout le service en échec.
+func TestOneFailingRepositoryAmongSeveral(t *testing.T) {
+	v, paths := repoView(t)
+	work := "git@github.com:moi/travail.git"
+	associate(t, paths, testRepo, work)
+	unlock, err := instance.Lock(paths.Lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	writeStatus(t, paths, settings.Status{Repo: testRepo, Checked: time.Now(), Synced: time.Now()})
+	failed := settings.Status{Repo: work, Checked: time.Now(), Error: "clonage : git clone : code 128 (dépôt introuvable)"}
+	writeStatus(t, paths, failed)
 	v.Refresh()
-	if !strings.Contains(v.Alert(), "git clone") {
-		t.Errorf("bandeau absent pour le dépôt associé : %q", v.Alert())
+	if len(v.repos.rows) != 2 || !strings.HasPrefix(v.repos.rows[0].sync.Text, "Synchronisé") || !strings.Contains(v.repos.rows[1].sync.Text, "En échec") {
+		t.Errorf("lignes %+v", v.repos.rows)
+	}
+	if a := v.Alert(); !strings.Contains(a, "Dépôt « travail »") || strings.Contains(a, "« notes »") || !strings.Contains(a, "Vérifiez l'adresse") {
+		t.Errorf("bandeau : %q", a)
+	}
+	if v.service.Text != "Service actif, 1 dépôt sur 2 en échec" {
+		t.Errorf("en-tête : %q", v.service.Text)
+	}
+	failed.Repo = testRepo
+	writeStatus(t, paths, failed)
+	v.Refresh()
+	if !strings.HasPrefix(v.service.Text, "Service en échec") {
+		t.Errorf("en-tête, tous en échec : %q", v.service.Text)
 	}
 }
 
-func TestDissociateClearsTheSettings(t *testing.T) {
+// Le même dépôt sous une autre adresse serait transcrit deux fois.
+func TestAssociateRefusesARepositoryAlreadyInTheList(t *testing.T) {
 	v, paths := repoView(t)
-	settings.Write(paths.Settings, settings.Settings{Repo: "git@github.com:moi/notes.git"})
-	if err := v.Dissociate(); err != nil {
+	associate(t, paths, testRepo)
+	v.check = func(context.Context, string) error { t.Error("accès vérifié pour un doublon"); return nil }
+	if err := v.Associate(context.Background(), "https://github.com/Moi/notes"); err == nil || !strings.Contains(err.Error(), "déjà dans la liste") {
+		t.Errorf("doublon : %v", err)
+	}
+	v.check = func(context.Context, string) error { return nil }
+	if err := v.Associate(context.Background(), "git@github.com:toi/notes.git"); err != nil {
 		t.Fatal(err)
 	}
-	if s, _ := settings.Read(paths.Settings); s.Repo != "" {
-		t.Errorf("dépôt gardé : %q", s.Repo)
+	v.Refresh()
+	if len(v.repos.rows) != 2 || v.repos.rows[0].name.Text != "moi/notes" || v.repos.rows[1].name.Text != "toi/notes" {
+		t.Errorf("lignes %+v, réglages %q", v.repos.rows, associated(t, paths))
+	}
+}
+
+func TestDissociateKeepsTheOtherRepositories(t *testing.T) {
+	v, paths := repoView(t)
+	work := "git@github.com:moi/travail.git"
+	associate(t, paths, testRepo, work)
+	v.Refresh()
+	if err := v.Dissociate(testRepo); err != nil {
+		t.Fatal(err)
+	}
+	if got := associated(t, paths); !slices.Equal(got, []string{work}) {
+		t.Errorf("réglages %q", got)
 	}
 	v.Refresh()
-	if v.repo.url.Text != "Aucun dépôt associé" {
-		t.Errorf("%q", v.repo.url.Text)
+	if len(v.repos.rows) != 1 || v.repos.rows[0].url != work {
+		t.Errorf("lignes %+v", v.repos.rows)
+	}
+}
+
+// Des réglages illisibles ne sont pas remplacés : les autres dépôts associés
+// seraient oubliés.
+func TestAssociateDoesNotReplaceUnreadableSettings(t *testing.T) {
+	v, paths := repoView(t)
+	associate(t, paths, testRepo)
+	os.WriteFile(paths.Settings, []byte("{abîmé"), 0o600)
+	v.check = func(context.Context, string) error { return nil }
+	if err := v.Associate(context.Background(), "git@github.com:moi/travail.git"); err == nil {
+		t.Error("dépôt ajouté")
+	}
+	if data, _ := os.ReadFile(paths.Settings); string(data) != "{abîmé" {
+		t.Errorf("réglages remplacés : %q", data)
 	}
 }
 
@@ -159,24 +249,23 @@ func TestDissociateClearsTheSettings(t *testing.T) {
 // l'état du dernier passage, d'avant la dissociation.
 func TestBug20261222DissociationShowsNoOtherRepository(t *testing.T) {
 	v, paths := repoView(t)
-	repo := "git@github.com:moi/notes.git"
-	settings.Write(paths.Settings, settings.Settings{Repo: repo})
-	settings.WriteStatus(paths.Status, settings.Status{Repo: repo, Checked: time.Now(), Synced: time.Now()})
+	associate(t, paths, testRepo)
+	writeStatus(t, paths, settings.Status{Repo: testRepo, Checked: time.Now(), Synced: time.Now()})
 	unlock, err := instance.Lock(paths.Lock) // service actif
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer unlock()
-	if err := v.Dissociate(); err != nil {
+	if err := v.Dissociate(testRepo); err != nil {
 		t.Fatal(err)
 	}
 	v.Refresh()
-	if got := v.repo.sync.Text; strings.Contains(got, repo) || strings.Contains(got, "NOTIUM_BG_REPO") || !strings.HasPrefix(got, "Dissociation en cours") {
+	if got := v.repos.info.Text; len(v.repos.rows) != 0 || !strings.HasPrefix(got, "Dissociation en cours") {
 		t.Errorf("juste après la dissociation : %q", got)
 	}
-	settings.WriteStatus(paths.Status, settings.Status{Checked: time.Now()})
+	os.RemoveAll(string(repos.DirOf(paths.State, testRepo))) // ce que fait le service
 	v.Refresh()
-	if got := v.repo.sync.Text; !strings.HasPrefix(got, "Associez le dépôt") {
+	if got := v.repos.info.Text; !strings.HasPrefix(got, "Aucun dépôt associé") {
 		t.Errorf("une fois le service passé : %q", got)
 	}
 }
@@ -206,6 +295,10 @@ func TestAssociationShowsTheKeyOfNotiumBG(t *testing.T) {
 	refused := "git fetch : code 128 (clé SSH refusée ou indisponible)"
 	if got := hint(refused, true); got != addKeyHint {
 		t.Errorf("conseil avec la clé de Notium BG : %q", got)
+	}
+	// GitHub dit « introuvable » quand la clé est sur un autre compte.
+	if got := hint("git clone : code 128 (dépôt introuvable)", true); !strings.Contains(got, "invitez ce compte") {
+		t.Errorf("conseil pour un dépôt d'un autre compte : %q", got)
 	}
 	if got := hint(refused, false); !strings.Contains(got, "~/.ssh/config") {
 		t.Errorf("conseil sans clé de Notium BG : %q", got)

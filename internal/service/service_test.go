@@ -447,3 +447,18 @@ func TestCABG4WaitReasonIsWellWritten(t *testing.T) {
 		}
 	}
 }
+
+// RunOnce fait un passage complet sur un seul dépôt, comme le package runner.
+func (s *Service) RunOnce(ctx context.Context) error {
+	voices, err := s.Prepare(ctx)
+	if err != nil {
+		return err
+	}
+	for _, v := range voices {
+		if err := s.Process(ctx, v); err != nil {
+			s.closeEngine()
+			return err
+		}
+	}
+	return s.Finish()
+}

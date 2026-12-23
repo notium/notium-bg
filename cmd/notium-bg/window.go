@@ -20,11 +20,20 @@ func windowTitle(id identity) string {
 	return id.Name + " – version " + version
 }
 
+// newWindow crée la fenêtre de l'édition [id]. Sous X11, donc aussi sur le
+// bureau d'Ubuntu, où Fyne passe par XWayland, la classe de la fenêtre
+// (WM_CLASS) est son titre à la création : l'identifiant, le même que
+// StartupWMClass dans le fichier .desktop, pour que le dock reconnaisse
+// l'application et montre son logo. Le vrai titre vient après l'affichage.
+func newWindow(a fyne.App, id identity) fyne.Window {
+	return a.NewWindow(id.AppID)
+}
+
 func runWindow(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet(current().Command+" fenetre", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	state := fs.String("state", env("NOTIUM_BG_STATE", stateDir()), "dossier privé de Notium BG (NOTIUM_BG_STATE)")
-	config := fs.String("config", env("NOTIUM_BG_CONFIG", settingsPath()), "réglages : dépôt associé, délai sans modification (NOTIUM_BG_CONFIG)")
+	config := fs.String("config", env("NOTIUM_BG_CONFIG", settingsPath()), "réglages : dépôts associés, délai sans modification (NOTIUM_BG_CONFIG)")
 	every := fs.Duration("refresh", 2*time.Second, "délai entre deux lectures de l'état")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -40,20 +49,19 @@ func runWindow(args []string, stdout, stderr io.Writer) int {
 	// l'application.
 	a := app.NewWithID(id.AppID)
 	a.SetIcon(fyne.NewStaticResource("icone.png", id.Icon))
-	w := a.NewWindow(id.Name)
+	w := newWindow(a, id)
 	v := gui.New(a, gui.Paths{
-		State:    filepath.Join(*state, "taches.json"),
+		State:    *state,
 		Lock:     filepath.Join(*state, lockName),
 		Journal:  filepath.Join(*state, "journal"),
 		Settings: *config,
-		Status:   filepath.Join(*state, statusName),
 	})
 	v.Name, v.Unit = id.Name, id.Command
 	v.PublicKey = sshKey(*state).Public()
 	v.Start = serviceStarter(filepath.Join(*state, lockName), "-state", *state, "-config", *config)
 	v.Window = w
 	w.SetContent(v.Content())
-	w.Resize(fyne.NewSize(720, 520))
+	w.Resize(fyne.NewSize(720, 600))
 	v.Refresh()
 
 	done := make(chan struct{})
@@ -70,9 +78,7 @@ func runWindow(args []string, stdout, stderr io.Writer) int {
 		}
 	}()
 	w.Show()
-	// Sous X11, la classe de la fenêtre (WM_CLASS) reprend le titre donné à la
-	// création : la version s'ajoute ensuite, pour que le bureau reconnaisse
-	// la même application d'une version à l'autre.
+	// Seulement une fois la fenêtre créée : voir newWindow.
 	w.SetTitle(windowTitle(id))
 	a.Run()
 	close(done)

@@ -25,6 +25,9 @@ import (
 type Entry struct {
 	Time  time.Time `json:"t"`
 	Level string    `json:"level"`
+	// Repo est le nom court du dépôt concerné, jamais son adresse ; vide pour
+	// le service lui-même.
+	Repo string `json:"repo,omitempty"`
 	// Event dit ce qui s'est passé, en mots fixes.
 	Event  string `json:"event"`
 	Detail string `json:"detail,omitempty"`
@@ -81,6 +84,25 @@ func (j *Journal) Info(event, detail string) {
 // [DescribeError].
 func (j *Journal) Error(event string, err error) {
 	j.add(Entry{Time: j.now(), Level: "error", Event: event, Detail: DescribeError(err)})
+}
+
+// ForRepo est le journal [j] pour les événements du dépôt nommé [name].
+type ForRepo struct {
+	j    *Journal
+	name string
+}
+
+// ForRepo rend un journal qui indique le dépôt [name] sur chaque ligne.
+func (j *Journal) ForRepo(name string) ForRepo { return ForRepo{j, name} }
+
+// Info ajoute une ligne d'information sur le dépôt.
+func (r ForRepo) Info(event, detail string) {
+	r.j.add(Entry{Time: r.j.now(), Level: "info", Repo: r.name, Event: event, Detail: detail})
+}
+
+// Error ajoute une ligne d'erreur sur le dépôt, filtrée par [DescribeError].
+func (r ForRepo) Error(event string, err error) {
+	r.j.add(Entry{Time: r.j.now(), Level: "error", Repo: r.name, Event: event, Detail: DescribeError(err)})
 }
 
 func dayName(t time.Time) string { return t.Format("2006-01-02") }

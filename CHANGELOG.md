@@ -1,5 +1,30 @@
 # Notes de version
 
+## 1.0.0
+
+Version majeure : Notium BG suit plusieurs dépôts des notes.
+
+### Mise à jour
+
+Sous Linux, relancer la commande d'installation : elle prend la dernière version publiée et garde les réglages, les modèles et l'état des transcriptions.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/notium/notium-bg/main/install.sh | bash
+```
+
+Sous Windows, lancer `notium-bg-1.0.0-windows-setup.exe` par-dessus la version installée.
+
+Le dépôt déjà associé devient le premier de la liste, sans nouveau clonage ni transcription refaite. Revenir ensuite à une version antérieure demande de l'associer de nouveau.
+
+### Changements
+
+- **Plusieurs dépôts des notes.** La fenêtre en montre la liste, avec « Ajouter un dépôt… » et « Dissocier ». Pour changer l'adresse d'un dépôt, le dissocier puis l'ajouter de nouveau. Un dépôt déjà dans la liste est refusé, même si son adresse est écrite autrement.
+- **Les dépôts ne se gênent pas.** Un dépôt en échec n'arrête pas les autres, et le bandeau rouge dit lequel. Dissocier un dépôt n'interrompt pas la transcription en cours d'un autre. Un serveur SSH qui ne répond pas est abandonné après 15 secondes.
+- **Une transcription à la fois**, la plus ancienne d'abord, tous dépôts confondus. Avec plusieurs dépôts, chaque note vocale nomme le sien, et le journal aussi, sans l'adresse.
+- **Une seule clé SSH pour tous les dépôts.** Pour un dépôt d'un autre compte GitHub, y inviter le compte qui a la clé, avec le droit d'écriture : voir « Clé SSH » dans le README. Les « Deploy keys » de GitHub ne conviennent pas à plusieurs dépôts.
+- **Dock d'Ubuntu** : Notium BG et Notium BG dev y sont reconnus comme des applications, avec leur logo.
+- Un fichier `reglages.json` illisible n'est plus remplacé à l'ajout d'un dépôt, pour ne pas oublier les autres.
+
 ## 0.5.0
 
 Version mineure : Notium BG s'installe sous Windows, crée sa propre clé SSH et se désinstalle sans rien laisser.

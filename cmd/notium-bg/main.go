@@ -26,7 +26,7 @@ import (
 
 // version est fixée à la construction :
 //
-//	go build -ldflags "-X main.version=0.5.0" ./cmd/notium-bg
+//	go build -ldflags "-X main.version=1.0.0" ./cmd/notium-bg
 var version = "dev"
 
 func main() {
@@ -74,8 +74,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 // stateDir suit la spécification XDG : $XDG_STATE_HOME/notium-bg, sinon
 // ~/.local/state/notium-bg (notium-bg-dev pour Notium BG dev). Il contient
-// le journal, l'état des tâches et le clone du dépôt des notes. Sous Windows,
-// il est dans %LOCALAPPDATA%, comme les réglages et les modèles (baseDir).
+// le journal, le clone de chaque dépôt des notes et l'état de ses
+// transcriptions. Sous Windows, il est dans %LOCALAPPDATA%, comme les réglages
+// et les modèles (baseDir).
 func stateDir() string {
 	return xdgDir("XDG_STATE_HOME", ".local/state", current().Command)
 }
@@ -98,12 +99,8 @@ func xdgDir(variable, fallback, name string) string {
 	return filepath.Join(base, name)
 }
 
-// Fichiers du dossier d'état partagés avec la fenêtre : verrou du service et
-// état de sa synchronisation.
-const (
-	lockName   = "notium-bg.lock"
-	statusName = "service.json"
-)
+// lockName est le verrou du service, dans le dossier d'état.
+const lockName = "notium-bg.lock"
 
 // settingsPath est le fichier des réglages écrits par la fenêtre :
 // $XDG_CONFIG_HOME/notium-bg/reglages.json, sinon

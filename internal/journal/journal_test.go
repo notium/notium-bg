@@ -120,3 +120,28 @@ func TestCABG9ErrorsNeverNameANote(t *testing.T) {
 		t.Errorf("les noms de fichiers devaient être remplacés par <fichier> :\n%s", data)
 	}
 }
+
+// Plusieurs dépôts (demande de Bertrand du 22/12/2026) : chaque ligne indique
+// le nom court du dépôt concerné, et les erreurs restent filtrées (CA-BG-9).
+func TestCABG9RepositoryNameOnEachLine(t *testing.T) {
+	j, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := j.ForRepo("mes-notes")
+	r.Info("envoi", "tâche 0a : envoyée")
+	r.Error("passage", errors.New(`ouverture de "Rendez-vous.md"`))
+	j.Info("arrêt", "")
+	entries, err := j.Read(j.Days()[0])
+	if err != nil || len(entries) != 3 {
+		t.Fatalf("%v, %v", entries, err)
+	}
+	for _, e := range entries {
+		if want := map[string]string{"envoi": "mes-notes", "passage": "mes-notes", "arrêt": ""}[e.Event]; e.Repo != want {
+			t.Errorf("%s : dépôt %q", e.Event, e.Repo)
+		}
+		if strings.Contains(e.Detail, "Rendez-vous") {
+			t.Errorf("nom de note au journal : %q", e.Detail)
+		}
+	}
+}

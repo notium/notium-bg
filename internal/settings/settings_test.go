@@ -4,22 +4,24 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
 
 func TestSettingsRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config", "reglages.json")
-	if s, err := Read(path); err != nil || s.Repo != "" {
+	if s, err := Read(path); err != nil || len(s.Repos) != 0 {
 		t.Fatalf("réglages absents : %+v, %v", s, err)
 	}
-	if err := Write(path, Settings{Repo: "  git@github.com:moi/notes.git \n"}); err != nil {
+	if err := Write(path, Settings{Repos: []string{"  git@github.com:moi/notes.git \n", "", "git@github.com:moi/travail.git", "https://github.com/moi/notes"}}); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Stat(path); err != nil || (info.Mode().Perm() != 0o600 && runtime.GOOS != "windows") { // Windows n'a pas ces droits.
 		t.Fatalf("fichier : %v, %v", info, err)
 	}
-	if s, err := Read(path); err != nil || s.Repo != "git@github.com:moi/notes.git" {
+	if s, err := Read(path); err != nil || !slices.Equal(s.Repos, []string{"git@github.com:moi/notes.git", "git@github.com:moi/travail.git"}) {
 		t.Errorf("relu %+v, %v", s, err)
 	}
 }
@@ -32,6 +34,8 @@ func TestBug20261222ImportRepoNeverReplacesAChoice(t *testing.T) {
 		{`{"calm_minutes": 5}`, "ancien"},
 		{`{"repo": "", "calm_minutes": 5}`, ""}, // dissocié
 		{`{"repo": "choisi", "calm_minutes": 5}`, "choisi"},
+		{`{"repos": [], "calm_minutes": 5}`, ""}, // tous dissociés
+		{`{"repos": ["choisi"], "calm_minutes": 5}`, "choisi"},
 	} {
 		path := filepath.Join(t.TempDir(), "reglages.json")
 		if c.file != "" {
@@ -39,12 +43,33 @@ func TestBug20261222ImportRepoNeverReplacesAChoice(t *testing.T) {
 		}
 		imported, err := ImportRepo(path, "ancien")
 		s, _ := Read(path)
-		if err != nil || imported != (c.want == "ancien") || s.Repo != c.want {
+		if err != nil || imported != (c.want == "ancien") || strings.Join(s.Repos, ",") != c.want {
 			t.Errorf("%s : %v, %v, %+v", c.file, imported, err, s)
 		}
 		if c.file != "" && s.CalmMinutes != 5 {
 			t.Errorf("%s : délai perdu", c.file)
 		}
+	}
+}
+
+// Mise à jour depuis la 0.5.0 : le dépôt unique devient le premier de la
+// liste, et n'est plus écrit que là.
+func TestSingleRepositoryBecomesTheFirstOfTheList(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "reglages.json")
+	os.WriteFile(path, []byte(`{"repo": "git@github.com:moi/notes.git", "calm_minutes": 5}`), 0o600)
+	s, err := Read(path)
+	if err != nil || !slices.Equal(s.Repos, []string{"git@github.com:moi/notes.git"}) || s.CalmMinutes != 5 {
+		t.Fatalf("relu %+v, %v", s, err)
+	}
+	s.Repos = nil // tous dissociés
+	if err := Write(path, s); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(path); strings.Contains(string(data), `"repo"`) || !strings.Contains(string(data), `"repos": []`) {
+		t.Errorf("écrit : %s", data)
+	}
+	if s, _ := Read(path); len(s.Repos) != 0 {
+		t.Errorf("dépôt revenu : %q", s.Repos)
 	}
 }
 

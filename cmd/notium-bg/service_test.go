@@ -7,10 +7,12 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/notium/notium-bg/internal/gitrepo/gittest"
+	"github.com/notium/notium-bg/internal/repos"
 	"github.com/notium/notium-bg/internal/settings"
 )
 
@@ -42,18 +44,18 @@ func TestBug20261222DissociationWinsOverNotiumBGRepo(t *testing.T) {
 		t.Fatalf("installation existante : code %d : %s", code, out.String())
 	}
 	s, _ := settings.Read(config)
-	if s.Repo != remote {
-		t.Fatalf("dépôt non repris dans les réglages : %q", s.Repo)
+	if !slices.Equal(s.Repos, []string{remote}) {
+		t.Fatalf("dépôt non repris dans les réglages : %q", s.Repos)
 	}
 
-	s.Repo = "" // ce que fait « Dissocier »
+	s.Repos = nil // ce que fait « Dissocier »
 	if err := settings.Write(config, s); err != nil {
 		t.Fatal(err)
 	}
 	if code := run(args, &out, &out); code != 2 {
 		t.Errorf("après dissociation : code %d : %s", code, out.String())
 	}
-	if _, err := os.Stat(filepath.Join(dir, "depot")); err == nil {
+	if dirs, err := repos.Dirs(dir); err != nil || len(dirs) != 0 {
 		t.Error("clone gardé après dissociation")
 	}
 }
@@ -78,7 +80,7 @@ func TestRunOnceEndToEnd(t *testing.T) {
 	state := t.TempDir()
 	var out bytes.Buffer
 	config := filepath.Join(state, "reglages.json")
-	if err := settings.Write(config, settings.Settings{Repo: remote}); err != nil {
+	if err := settings.Write(config, settings.Settings{Repos: []string{remote}}); err != nil {
 		t.Fatal(err)
 	}
 	args := []string{"run", "-once", "-state", state, "-config", config, "-model", model, "-vad-model", "", "-gpu=false", "-threads", "2"}
@@ -89,7 +91,7 @@ func TestRunOnceEndToEnd(t *testing.T) {
 	if code := run([]string{"taches", "-state", state}, &out, &out); code != 0 {
 		t.Fatalf("code %d : %s", code, out.String())
 	}
-	if got := out.String(); !strings.Contains(got, "en attente") || !strings.Contains(got, "100 %") {
+	if got := out.String(); !strings.Contains(got, "en attente") || !strings.Contains(got, "100 %") || !strings.Contains(got, repos.Name(remote, nil)) {
 		t.Errorf("tâches :\n%s", got)
 	}
 }

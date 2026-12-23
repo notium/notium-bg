@@ -1,7 +1,8 @@
-// Package service est la boucle de Notium BG : récupérer le dépôt des notes,
-// transcrire les enregistrements qui n'ont pas de fichier de transcription,
-// puis, quand la note est calme, insérer la citation et envoyer le tout dans
-// un seul commit.
+// Package service est le travail de Notium BG sur un dépôt des notes : le
+// récupérer, transcrire les enregistrements qui n'ont pas de fichier de
+// transcription, puis, quand la note est calme, insérer la citation et envoyer
+// le tout dans un seul commit. Le package runner enchaîne [Service.Prepare],
+// [Service.Process] et [Service.Finish] pour chaque dépôt.
 //
 // Règles (conception, section « Synchronisation ») :
 //
@@ -88,10 +89,11 @@ type Config struct {
 	Now  func() time.Time
 }
 
-// Service est la boucle de transcription.
+// Service transcrit les enregistrements d'un dépôt.
 type Service struct {
 	cfg    Config
 	engine transcribe.Engine
+	failed error // premier envoi impossible du passage
 }
 
 // New prépare le service.
@@ -105,37 +107,19 @@ func New(cfg Config) *Service {
 	return &Service{cfg: cfg}
 }
 
-// Run répète [Service.RunOnce] toutes les [interval] jusqu'à l'annulation de
-// [ctx].
-func (s *Service) Run(ctx context.Context, interval time.Duration) error {
-	for {
-		if err := s.RunOnce(ctx); err != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
-			s.cfg.Log.Error("passage", err)
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(interval):
-		}
-	}
-}
-
-// RunOnce fait un passage complet : synchronisation, transcription de ce qui
-// manque, insertion dans les notes calmes.
-func (s *Service) RunOnce(ctx context.Context) error {
-	defer s.closeEngine()
+// Prepare synchronise le dépôt et rend les enregistrements à traiter, les plus
+// anciens d'abord ; chacun a sa tâche dans l'état local.
+func (s *Service) Prepare(ctx context.Context) ([]string, error) {
+	s.failed = nil
 	if err := s.cfg.Store.ApplyRetries(s.cfg.Now()); err != nil {
-		return fmt.Errorf("demandes de relance : %w", err)
+		return nil, fmt.Errorf("demandes de relance : %w", err)
 	}
 	if err := s.cfg.Repo.Sync(ctx); err != nil {
-		return fmt.Errorf("synchronisation : %w", err)
+		return nil, fmt.Errorf("synchronisation : %w", err)
 	}
 	refs, err := voicenotes.Scan(s.cfg.Repo.Root())
 	if err != nil {
-		return fmt.Errorf("parcours des notes : %w", err)
+		return nil, fmt.Errorf("parcours des notes : %w", err)
 	}
 	pending := map[string]bool{}
 	notes := map[string]string{} // première note qui cite chaque enregistrement
@@ -149,58 +133,71 @@ func (s *Service) RunOnce(ctx context.Context) error {
 	}
 	uncited, err := s.settle(pending)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	voices = append(voices, uncited...)
-	// Les plus anciens d'abord : le nom commence par la date.
-	sort.Slice(voices, func(a, b int) bool { return filepath.Base(voices[a]) < filepath.Base(voices[b]) })
-
-	var failed error // premier envoi impossible du passage
+	sort.SliceStable(voices, func(a, b int) bool { return Older(voices[a], voices[b]) })
 	for _, v := range voices {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
 		task, err := s.cfg.Store.Ensure(v, s.cfg.Now())
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if n, ok := notes[v]; ok && task.Note != n {
 			task.Note = n
 			if err := s.cfg.Store.Put(task, s.cfg.Now()); err != nil {
-				return err
+				return nil, err
 			}
-		}
-		if task.Status == tasks.Failed && task.Attempts >= tasks.MaxAttempts {
-			continue
-		}
-		if !task.Complete {
-			if err := s.transcribe(ctx, &task); err != nil {
-				if ctx.Err() != nil {
-					return ctx.Err()
-				}
-				task.Attempts++
-				task.Status, task.Reason = tasks.Todo, journal.DescribeError(err)
-				if task.Attempts >= tasks.MaxAttempts {
-					task.Status = tasks.Failed
-				}
-				s.cfg.Log.Error("transcription", fmt.Errorf("tâche %s, essai %d : %w", task.ID, task.Attempts, err))
-				if err := s.cfg.Store.Put(task, s.cfg.Now()); err != nil {
-					return err
-				}
-				continue
-			}
-		}
-		sendErr, err := s.apply(ctx, &task)
-		if err != nil {
-			return err
-		}
-		if sendErr != nil && failed == nil {
-			failed = sendErr
 		}
 	}
-	// Un envoi impossible n'arrête pas le passage, mais le passage est en
-	// échec : la fenêtre doit le dire (bug signalé le 19/12/2026).
-	return errors.Join(failed, s.cfg.Store.Forget(Keep, s.cfg.Now()))
+	return voices, nil
+}
+
+// Older dit si l'enregistrement [a] est plus ancien que [b] : le nom commence
+// par la date.
+func Older(a, b string) bool { return path.Base(a) < path.Base(b) }
+
+// Process transcrit l'enregistrement [voice] s'il ne l'est pas encore, puis
+// l'insère dans ses notes si elles sont calmes. Un échec de transcription ou
+// d'envoi n'est pas une erreur ici : la tâche le garde, et [Service.Finish]
+// rend le premier envoi impossible.
+func (s *Service) Process(ctx context.Context, voice string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	task, err := s.cfg.Store.Ensure(voice, s.cfg.Now())
+	if err != nil {
+		return err
+	}
+	if task.Status == tasks.Failed && task.Attempts >= tasks.MaxAttempts {
+		return nil
+	}
+	if !task.Complete {
+		if err := s.transcribe(ctx, &task); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			task.Attempts++
+			task.Status, task.Reason = tasks.Todo, journal.DescribeError(err)
+			if task.Attempts >= tasks.MaxAttempts {
+				task.Status = tasks.Failed
+			}
+			s.cfg.Log.Error("transcription", fmt.Errorf("tâche %s, essai %d : %w", task.ID, task.Attempts, err))
+			return s.cfg.Store.Put(task, s.cfg.Now())
+		}
+	}
+	sendErr, err := s.apply(ctx, &task)
+	if s.failed == nil {
+		s.failed = sendErr
+	}
+	return err
+}
+
+// Finish termine le passage. Un envoi impossible n'arrête pas le passage, mais
+// le passage est en échec : la fenêtre doit le dire (bug signalé le
+// 19/12/2026).
+func (s *Service) Finish() error {
+	s.closeEngine()
+	return errors.Join(s.failed, s.cfg.Store.Forget(Keep, s.cfg.Now()))
 }
 
 // settle clôt les tâches dont l'enregistrement n'est plus en attente : son

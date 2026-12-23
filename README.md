@@ -20,11 +20,11 @@ Le script :
 4. télécharge les modèles (Whisper large-v3, 2,9 Go, et le modèle de détection de la parole) et vérifie leur empreinte SHA-256 ;
 5. installe la commande dans `~/.local/bin`, crée sa [clé SSH](#clé-ssh), installe le service utilisateur systemd et l'entrée « Notium BG » du menu des applications, puis démarre ou redémarre le service.
 
-Une mise à jour garde les réglages, le dépôt associé, les modèles et l'état des transcriptions. Ensuite, ouvrez « Notium BG » (touche Super) pour associer le dépôt des notes.
+Une mise à jour garde les réglages, les dépôts associés, les modèles et l'état des transcriptions. Ensuite, ouvrez « Notium BG » (touche Super) pour associer le dépôt des notes.
 
 Le script est prévu pour Ubuntu 26.04 LTS et pour Linux Mint 27 (bureau Cinnamon, sur la base d'Ubuntu 26.04) : Linux Mint prend ses paquets chez Ubuntu et démarre lui aussi avec systemd, si bien que l'installation, le service utilisateur et l'entrée du menu sont les mêmes ; sous Cinnamon, la touche Super ouvre le menu, où « Notium BG » se trouve dans Accessoires. Le script affiche le système trouvé et prévient s'il ne s'agit ni d'Ubuntu ni d'un système bâti dessus.
 
-Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v0.5.0` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour tout retirer du poste : commande, service, entrée du menu, clé SSH, réglages, copie locale des notes, état des transcriptions, journal et modèles (sauf si l'autre édition, Notium BG ou [Notium BG dev](#notium-bg-dev), est encore installée et s'en sert). Vos notes restent dans le dépôt distant.
+Depuis un clone du dépôt, `./install.sh` installe ce clone tel quel. Options utiles (`./install.sh --aide` pour toutes) : `--version v1.0.0` pour une version précise, `--cpu` pour se passer de la carte graphique, `--desinstaller` pour tout retirer du poste : commande, service, entrée du menu, clé SSH, réglages, copie locale des notes, état des transcriptions, journal et modèles (sauf si l'autre édition, Notium BG ou [Notium BG dev](#notium-bg-dev), est encore installée et s'en sert). Vos notes restent dans le dépôt distant.
 
 ## Installation (Windows 10 ou 11)
 
@@ -49,7 +49,13 @@ L'installation crée une clé SSH réservée à Notium BG, sans phrase de passe 
 
 Sous Linux, le script affiche la clé à la fin de l'installation, avec la marche à suivre pour la copier et l'ajouter à GitHub ; `~/.local/bin/notium-bg cle-ssh` l'affiche de nouveau.
 
-La fenêtre montre cette clé quand vous associez le dépôt : « Copier la clé », puis « Ouvrir GitHub » pour l'ajouter à votre compte. Pour la limiter au dépôt des notes, ajoutez-la plutôt dans Settings → Deploy keys de ce dépôt, en cochant « Allow write access ».
+La fenêtre montre cette clé quand vous ajoutez un dépôt : « Copier la clé », puis « Ouvrir GitHub » pour l'ajouter à votre compte. Cette seule clé sert à tous les dépôts :
+
+- **Dépôts du même compte GitHub** : rien de plus à faire, la clé du compte les ouvre tous.
+- **Dépôt d'un autre compte GitHub** : une clé ne peut être que sur un seul compte. Depuis l'autre compte, ouvrez le dépôt, puis Settings → Collaborators, et invitez le compte qui a la clé, avec le droit d'écriture. Acceptez ensuite l'invitation.
+- **Autre hébergeur** (GitLab, serveur personnel…) : ajoutez-y la même clé.
+
+N'utilisez pas les « Deploy keys » de GitHub avec plusieurs dépôts : GitHub y refuse la même clé pour deux dépôts. Avec un seul dépôt, elles marchent, en cochant « Allow write access ».
 
 Vos autres clés, votre agent SSH et votre `.ssh/config` ne sont pas modifiés, et servent encore si le dépôt les accepte. GitHub est reconnu d'office ; pour un autre serveur, connectez-vous-y une fois (`ssh -T git@serveur`) et répondez « yes » après avoir vérifié son empreinte.
 
@@ -63,7 +69,7 @@ Notium BG dev est une seconde installation, pour essayer une version en cours de
 | Identifiant (bureau, Fyne) | `org.notium.NotiumBG` | `org.notium.NotiumBGDev` |
 | Entrée du menu, logo | « Notium BG », tuile violette `#52006f` | « Notium BG dev », tuile bleue `#007791` |
 | Service systemd | `notium-bg.service` | `notium-bg-dev.service` |
-| Réglages, dépôt associé | `~/.config/notium-bg/` | `~/.config/notium-bg-dev/` |
+| Réglages, dépôts associés | `~/.config/notium-bg/` | `~/.config/notium-bg-dev/` |
 | Clone des notes, état, journal | `~/.local/state/notium-bg/` | `~/.local/state/notium-bg-dev/` |
 | Clé SSH | `~/.ssh/notium_bg` | `~/.ssh/notium_bg_dev` |
 | Modèles | `~/.local/share/notium-bg/models/` | les mêmes |
@@ -80,9 +86,10 @@ L'édition se choisit à la construction : `go build -ldflags "-X main.edition=d
 
 ## Fonctionnement
 
-- Notium BG garde **son propre clone** du dépôt des notes et le synchronise comme un appareil de plus, par la commande `git` du système.
+- Notium BG suit **un ou plusieurs dépôts des notes**. Il garde **son propre clone** de chacun, avec tout son historique, et le synchronise comme un appareil de plus, par la commande `git` du système.
 - Il repère les lignes `{{Voice}}(…)` dont l'enregistrement (`.notium_voice/AAAA/MM/JJ/*.ogg`) n'a pas encore de transcription.
-- Il transcrit l'enregistrement en local (whisper.cpp, modèle Whisper large-v3, carte graphique par Vulkan si elle est présente).
+- Il transcrit un enregistrement à la fois, le plus ancien d'abord, tous dépôts confondus. La panne d'un dépôt n'arrête pas les autres.
+- La transcription se fait en local (whisper.cpp, modèle Whisper large-v3, carte graphique par Vulkan si elle est présente).
 - Il insère le texte en citation juste sous la ligne `{{Voice}}`, écrit `<nom>.transcript.json` à côté de l'audio, et enregistre les deux dans **un seul commit**.
 - Il ne modifie ni ne retire jamais une ligne existante. Une citation corrigée ou effacée par l'utilisateur n'est jamais réécrite.
 - Il n'écrit dans une note que si elle n'a pas changé depuis 10 minutes (réglable dans la fenêtre : 1, 5 ou 10 minutes), et toujours sur la dernière version du service distant. Si l'envoi est refusé parce qu'un autre appareil a envoyé entre-temps, il abandonne son commit et recommence sur la nouvelle version, sans fusion.
@@ -109,7 +116,7 @@ go test ./...                 # tous les tests, à lancer avant chaque construct
 go vet ./...                  # analyse statique
 gofmt -l $(git ls-files '*.go' ':!vendor')   # format : aucune sortie attendue
 go run ./tool/sbom -check     # SBOM à jour
-go build -ldflags "-X main.version=0.5.0" ./cmd/notium-bg
+go build -ldflags "-X main.version=1.0.0" ./cmd/notium-bg
 ./notium-bg -version
 ```
 
@@ -133,7 +140,7 @@ Pour Windows, `notium-bg.exe` se construit sous Linux (Ubuntu 24.04), avec `g++-
 
 ```sh
 CIBLE=windows tool/deps/build.sh
-tool/windows/build.sh 0.5.0       # dist/windows/notium-bg.exe
+tool/windows/build.sh 1.0.0       # dist/windows/notium-bg.exe
 ```
 
 Pour trouver la fenêtre de suivi dans les applications d'Ubuntu ou de Linux Mint (touche Super, puis « Notium BG ») :
@@ -149,13 +156,15 @@ sed "s|^Exec=.*|Exec=$HOME/.local/bin/notium-bg fenetre|" packaging/org.notium.N
 gtk-update-icon-cache -f -t ~/.local/share/icons/hicolor 2>/dev/null; true
 ```
 
-L'icône est le logo de Notium, repris de `logos/linux/` du dépôt `notium` (toutes les tailles, et la version vectorielle), sur un fond violet `#52006f` au lieu du gris de Notium (Notium BG dev : fond bleu `#007791`, la couleur d'accent de Notium). La fenêtre (`notium-bg fenetre`) associe le dépôt des notes : elle vérifie l'accès SSH avant de l'enregistrer dans `~/.config/notium-bg/reglages.json`, le seul endroit où il est enregistré, et le service le clone aussitôt. Changer de dépôt ou le dissocier arrête le travail en cours et supprime le clone et l'état des transcriptions de l'ancien dépôt ; ce qui y a été envoyé reste. Elle règle aussi le délai sans modification avant d'écrire dans une note : 10 minutes par défaut, 5 minutes, ou 1 minute après confirmation, car le risque de conflit avec une note en cours de modification augmente. Le nouveau délai vaut dès le passage suivant ; il n'est enregistré que dans `reglages.json`. Elle montre enfin les transcriptions en cours, en attente, en échec et terminées, et pourquoi une tâche attend. Une tâche en échec peut y être relancée. Son titre donne la version installée. La fermer n'arrête pas le service.
+L'icône est le logo de Notium, repris de `logos/linux/` du dépôt `notium` (toutes les tailles, et la version vectorielle), sur un fond violet `#52006f` au lieu du gris de Notium (Notium BG dev : fond bleu `#007791`, la couleur d'accent de Notium). La fenêtre (`notium-bg fenetre`) liste les dépôts des notes. « Ajouter un dépôt… » vérifie l'accès SSH avant de l'enregistrer dans `~/.config/notium-bg/reglages.json`, le seul endroit où les dépôts sont enregistrés, et le service le clone aussitôt, ou dès la fin de la transcription en cours ; un dépôt déjà dans la liste est refusé. « Dissocier » arrête le travail en cours sur ce dépôt et supprime son clone et l'état de ses transcriptions ; ce qui y a été envoyé reste, et les autres dépôts ne sont pas touchés. Pour changer d'adresse, dissociez le dépôt puis ajoutez-le de nouveau. La fenêtre règle aussi le délai sans modification avant d'écrire dans une note, commun à tous les dépôts : 10 minutes par défaut, 5 minutes, ou 1 minute après confirmation, car le risque de conflit avec une note en cours de modification augmente. Le nouveau délai vaut dès le passage suivant ; il n'est enregistré que dans `reglages.json`. Elle montre enfin les transcriptions en cours, en attente, en échec et terminées, et pourquoi une tâche attend ; avec plusieurs dépôts, chaque ligne nomme le sien. Une tâche en échec peut y être relancée. Son titre donne la version installée. La fermer n'arrête pas le service.
 
 `notium-bg run -once` fait un seul passage au premier plan, pratique pour un premier essai. `notium-bg taches` affiche l'état des transcriptions (à faire, en cours, en attente d'une note calme, terminée, en échec, abandonnée).
 
-L'ancienne variable `NOTIUM_BG_REPO` (jusqu'à la 0.4.1) n'est plus un réglage : si aucun dépôt n'a encore été associé ni dissocié depuis la fenêtre, le service la reprend une seule fois dans `reglages.json`, puis l'ignore.
+L'ancienne variable `NOTIUM_BG_REPO` (jusqu'à la 0.4.1) n'est plus un réglage : si aucun dépôt n'a encore été ajouté ni dissocié depuis la fenêtre, le service la reprend une seule fois dans `reglages.json`, puis l'ignore.
 
-Le dépôt est cloné dans `~/.local/state/notium-bg/depot`, un clone propre à Notium BG. Le service se sert de la [clé SSH](#clé-ssh) créée à l'installation, ou d'une autre qui marche sans invite ; en cas d'échec, la fenêtre l'affiche en bandeau rouge avec la réponse de git, et `notium-bg run -once` l'écrit.
+Chaque dépôt a son dossier dans `~/.local/state/notium-bg/depots`, avec un clone propre à Notium BG et l'état de ses transcriptions. Celui d'une version 0.5.0 ou antérieure y est déplacé au premier démarrage, sans nouveau clonage. Le service se sert de la [clé SSH](#clé-ssh) créée à l'installation, ou d'une autre qui marche sans invite ; en cas d'échec, la fenêtre l'affiche en bandeau rouge avec la réponse de git, et `notium-bg run -once` l'écrit.
+
+Le journal (`~/.local/state/notium-bg/journal`) indique le dépôt de chaque événement par son nom court, tiré de l'adresse (`mes-notes`), jamais par l'adresse complète.
 
 ## Banc d'essai
 
