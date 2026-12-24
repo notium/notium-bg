@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -26,6 +27,8 @@ type updatePanel struct {
 	// notice est un lien plutôt qu'un bouton, dont Fyne met toujours le texte
 	// en gras.
 	notice *widget.Hyperlink
+	// icon suit notice et ouvre la même page.
+	icon   *linkIcon
 	choice *widget.Check
 	// page est ouverte par notice.
 	page string
@@ -34,21 +37,31 @@ type updatePanel struct {
 func (v *View) newUpdatePanel() {
 	p := &updatePanel{}
 	p.notice = widget.NewHyperlink("", nil)
-	p.notice.OnTapped = func() {
+	open := func() {
 		if page, err := url.Parse(p.page); err == nil {
 			_ = v.app.OpenURL(page)
 		}
 	}
-	p.notice.Hide()
+	p.notice.OnTapped = open
+	p.icon = newLinkIcon(open)
+	p.show(false)
 	p.choice = widget.NewCheck(v.lang.T("Activé", "On"), nil)
 	p.choice.Checked = true
 	p.choice.OnChanged = v.chooseUpdates
 	v.update = p
 }
 
+// show montre ou cache l'annonce et son icône.
+func (p *updatePanel) show(visible bool) {
+	setVisible(p.notice, visible)
+	setVisible(p.icon, visible)
+}
+
 // noticeContent est l'annonce, centrée et de la couleur du texte courant.
 func (v *View) noticeContent() fyne.CanvasObject {
-	return container.NewCenter(container.NewThemeOverride(v.update.notice, plainLinks{Theme()}))
+	// Le lien a déjà une marge autour de son texte : l'icône s'en rapproche.
+	row := container.New(layout.NewCustomPaddedHBoxLayout(-theme.Padding()), v.update.notice, container.NewCenter(v.update.icon))
+	return container.NewCenter(container.NewThemeOverride(row, plainLinks{Theme()}))
 }
 
 // plainLinks est le thème de la fenêtre, avec les liens de la couleur du texte.
@@ -81,7 +94,7 @@ func (v *View) refreshUpdate(s settings.Settings) {
 	}
 	installed, published := updates.Parse(v.Installed)
 	if !published || s.NoUpdateCheck {
-		p.notice.Hide()
+		p.show(false)
 		return
 	}
 	if v.updates == nil {
@@ -97,7 +110,7 @@ func (v *View) refreshUpdate(s settings.Settings) {
 	if p.notice.Text != text {
 		p.notice.SetText(text)
 	}
-	setVisible(p.notice, text != "")
+	p.show(text != "")
 	if !v.updating && v.updates.Due(now()) {
 		v.checkUpdates()
 	}

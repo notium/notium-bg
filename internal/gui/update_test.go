@@ -115,6 +115,23 @@ func TestNoticeIsPlainText(t *testing.T) {
 	}
 }
 
+// Demande de Bertrand du 24/12/2026 : une icône de lien suit l'annonce, et
+// ouvre la même page.
+func TestNoticeHasLinkIcon(t *testing.T) {
+	v, app, check := updateView(t, "1.1.0", found("1.2.0"))
+	if v.update.icon.Visible() {
+		t.Error("icône sans annonce")
+	}
+	check()
+	if !v.update.icon.Visible() {
+		t.Error("annonce sans icône")
+	}
+	v.update.icon.Tapped(nil)
+	if !slices.Equal(app.opened, []string{"https://notium.org/"}) {
+		t.Errorf("pages ouvertes : %v", app.opened)
+	}
+}
+
 func TestCABG10NothingWhenUpToDate(t *testing.T) {
 	v, _, check := updateView(t, "1.2.0", found("1.2.0"))
 	check()
