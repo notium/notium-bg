@@ -20,10 +20,14 @@ const (
 	pageTasks
 	pageRepos
 	pageSettings
+	pageSetup // assistant de configuration
 )
 
 // show ouvre la page [name].
 func (v *View) show(name pageName) {
+	if name != pageSetup {
+		v.closeSetup()
+	}
 	v.page = name
 	for n, content := range v.pages {
 		setVisible(content, n == name)
@@ -33,7 +37,12 @@ func (v *View) show(name pageName) {
 // newPage met en page [content] sous un titre, avec « Retour » et, à droite,
 // une action ou un résumé.
 func (v *View) newPage(title string, right, content fyne.CanvasObject) fyne.CanvasObject {
-	back := widget.NewButtonWithIcon(v.lang.T("Retour", "Back"), theme.NavigateBackIcon(), func() { v.show(pageHome) })
+	return v.newPageBack(title, right, content, func() { v.show(pageHome) })
+}
+
+// newPageBack est [View.newPage] dont « Retour » lance [tapped].
+func (v *View) newPageBack(title string, right, content fyne.CanvasObject, tapped func()) fyne.CanvasObject {
+	back := widget.NewButtonWithIcon(v.lang.T("Retour", "Back"), theme.NavigateBackIcon(), tapped)
 	name := widget.NewLabelWithStyle(title, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	name.SizeName = theme.SizeNameSubHeadingText
 	header := container.NewBorder(nil, nil, container.NewHBox(container.NewCenter(back), name), nil)
@@ -51,7 +60,7 @@ func (v *View) settingsContent() fyne.CanvasObject {
 	if v.PublicKey != "" {
 		box.Add(widget.NewSeparator())
 		box.Add(newSetting(l.T("Clé SSH de ", "SSH key of ")+v.Name,
-			l.T("À ajouter au compte qui héberge vos notes.", "Add it to the account that hosts your notes."), v.keyButtons()))
+			l.T("Pour les dépôts configurés à la main. À ajouter au compte qui héberge vos notes.", "For repositories set up manually. Add it to the account that hosts your notes."), v.keyButtons()))
 	}
 	box.Add(widget.NewSeparator())
 	box.Add(v.updateContent())

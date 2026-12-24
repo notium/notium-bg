@@ -125,6 +125,7 @@ type work struct {
 	svc    *service.Service
 	voices []string // à traiter, les plus anciens d'abord
 	done   bool     // passage terminé pour ce dépôt, réussi ou non
+	empty  bool     // rien n'a encore été envoyé dans ce dépôt
 }
 
 // Pass fait un passage sur tous les dépôts associés. Il relit les réglages
@@ -179,7 +180,10 @@ passage:
 				if err != nil {
 					failures = append(failures, r.finish(w, err))
 				} else if len(w.voices) == 0 {
-					if err := r.finish(w, w.svc.Finish()); err != nil {
+					if !w.empty {
+						err = w.svc.Finish()
+					}
+					if err := r.finish(w, err); err != nil {
 						failures = append(failures, err)
 					}
 				}
@@ -250,6 +254,10 @@ func (r *Runner) prepare(ctx context.Context, w *work, calm time.Duration, engin
 		}
 	}
 	repo, err := gitrepo.Open(ctx, w.url, dir.Clone())
+	if errors.Is(err, gitrepo.ErrEmpty) {
+		w.empty = true
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("clonage : %w", err)
 	}
@@ -275,7 +283,7 @@ func (r *Runner) finish(w *work, err error) error {
 	if err != nil {
 		w.log.Error("passage", err)
 	}
-	if werr := r.report(w.url, err); werr != nil {
+	if werr := r.report(w, err); werr != nil {
 		w.log.Error("état", werr)
 		err = errors.Join(err, werr)
 	}
@@ -285,12 +293,12 @@ func (r *Runner) finish(w *work, err error) error {
 	return nil
 }
 
-// report écrit l'état du dépôt [url] après un passage qui a donné [err].
-func (r *Runner) report(url string, err error) error {
-	path := repos.DirOf(r.cfg.State, url).Status()
+// report écrit l'état du dépôt [w] après un passage qui a donné [err].
+func (r *Runner) report(w *work, err error) error {
+	path := repos.DirOf(r.cfg.State, w.url).Status()
 	last, _ := settings.ReadStatus(path)
 	now := r.cfg.Now()
-	s := settings.Status{Repo: url, Checked: now, Synced: now}
+	s := settings.Status{Repo: w.url, Checked: now, Synced: now, Empty: w.empty}
 	if err != nil {
 		s.Synced = last.Synced
 		s.Error = gitrepo.Explain(err)

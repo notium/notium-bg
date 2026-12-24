@@ -1,8 +1,6 @@
 package gui
 
 import (
-	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -56,35 +54,19 @@ func associated(t *testing.T, paths Paths) []string {
 	return s.Repos
 }
 
-func TestAssociateChecksAccessBeforeSaving(t *testing.T) {
+func TestLinkedSpaceIsListed(t *testing.T) {
 	v, paths := repoView(t)
 	v.Refresh()
-	if !strings.HasPrefix(v.repos.info.Text, "Aucun dépôt associé") || len(v.repos.rows) != 0 {
-		t.Errorf("sans dépôt : %q", v.repos.info.Text)
+	if !strings.HasPrefix(v.repos.info.Text, "Aucun espace relié") || len(v.repos.rows) != 0 {
+		t.Errorf("sans espace : %q", v.repos.info.Text)
 	}
-
-	v.check = func(context.Context, string) error { return errors.New("git ls-remote : code 128") }
-	if err := v.Associate(context.Background(), French, "git@github.com:moi/notes.git"); err == nil || !strings.Contains(err.Error(), "code 128") {
-		t.Errorf("accès refusé : %v", err)
+	v.openSetup()
+	v.finishSetup([]linked{{url: testRepo}})
+	if got := associated(t, paths); !slices.Equal(got, []string{testRepo}) {
+		t.Errorf("réglages %q", got)
 	}
-	if got := associated(t, paths); len(got) != 0 {
-		t.Errorf("dépôt enregistré malgré l'échec : %q", got)
-	}
-	if err := v.Associate(context.Background(), French, "  "); err == nil {
-		t.Error("adresse vide acceptée")
-	}
-
-	var checked string
-	v.check = func(_ context.Context, url string) error { checked = url; return nil }
-	if err := v.Associate(context.Background(), French, " git@github.com:moi/notes.git\n"); err != nil {
-		t.Fatal(err)
-	}
-	if got := associated(t, paths); !slices.Equal(got, []string{testRepo}) || checked != testRepo {
-		t.Errorf("réglages %q, vérifié %q", got, checked)
-	}
-	v.Refresh()
-	if len(v.repos.rows) != 1 || v.repos.rows[0].name.Text != "notes" || !strings.HasPrefix(v.repos.rows[0].sync.Text, "En attente du service") || v.repos.info.Visible() {
-		t.Errorf("après association : %+v, %q", v.repos.rows, v.repos.info.Text)
+	if len(v.repos.rows) != 1 || v.repos.rows[0].name != "notes" || !strings.HasPrefix(v.repos.rows[0].sync.Text, "En attente du service") || v.repos.info.Visible() {
+		t.Errorf("après l'ajout : %+v, %q", v.repos.rows, v.repos.info.Text)
 	}
 }
 
@@ -190,13 +172,13 @@ func TestOneFailingRepositoryAmongSeveral(t *testing.T) {
 	if len(v.repos.rows) != 2 || !strings.HasPrefix(v.repos.rows[0].sync.Text, "Synchronisé") || !strings.Contains(v.repos.rows[1].sync.Text, "En échec") {
 		t.Errorf("lignes %+v", v.repos.rows)
 	}
-	if a := v.Alert(); !strings.Contains(a, "Dépôt « travail »") || strings.Contains(a, "« notes »") || !strings.Contains(a, "Vérifiez l'adresse") {
+	if a := v.Alert(); !strings.Contains(a, "Espace « travail »") || strings.Contains(a, "« notes »") || !strings.Contains(a, "Vérifiez l'adresse") {
 		t.Errorf("détails : %q", a)
 	}
-	if v.homePage.shown.Status != "Service actif, 1 dépôt sur 2 en échec" {
+	if v.homePage.shown.Status != "Service actif, 1 espace sur 2 en échec" {
 		t.Errorf("en-tête : %q", v.homePage.shown.Status)
 	}
-	if h := v.homePage.shown; h.Title != "Dépôt « travail » introuvable" || !h.SeeRepos {
+	if h := v.homePage.shown; h.Title != "Espace « travail » introuvable" || !h.SeeRepos {
 		t.Errorf("accueil : %+v", h)
 	}
 	failed.Repo = testRepo
@@ -207,20 +189,14 @@ func TestOneFailingRepositoryAmongSeveral(t *testing.T) {
 	}
 }
 
-// Le même dépôt sous une autre adresse serait transcrit deux fois.
-func TestAssociateRefusesARepositoryAlreadyInTheList(t *testing.T) {
+// Le même dépôt sous une autre adresse est refusé : voir
+// TestManualSetupRefusesWhatCannotWork.
+func TestSpacesOfTheSameNameAreDistinguished(t *testing.T) {
 	v, paths := repoView(t)
 	associate(t, paths, testRepo)
-	v.check = func(context.Context, string) error { t.Error("accès vérifié pour un doublon"); return nil }
-	if err := v.Associate(context.Background(), French, "https://github.com/Moi/notes"); err == nil || !strings.Contains(err.Error(), "déjà dans la liste") {
-		t.Errorf("doublon : %v", err)
-	}
-	v.check = func(context.Context, string) error { return nil }
-	if err := v.Associate(context.Background(), French, "git@github.com:toi/notes.git"); err != nil {
-		t.Fatal(err)
-	}
-	v.Refresh()
-	if len(v.repos.rows) != 2 || v.repos.rows[0].name.Text != "moi/notes" || v.repos.rows[1].name.Text != "toi/notes" {
+	v.openSetup()
+	v.finishSetup([]linked{{url: "git@github.com:toi/notes.git"}})
+	if len(v.repos.rows) != 2 || v.repos.rows[0].name != "moi/notes" || v.repos.rows[1].name != "toi/notes" {
 		t.Errorf("lignes %+v, réglages %q", v.repos.rows, associated(t, paths))
 	}
 }
@@ -248,8 +224,9 @@ func TestAssociateDoesNotReplaceUnreadableSettings(t *testing.T) {
 	v, paths := repoView(t)
 	associate(t, paths, testRepo)
 	os.WriteFile(paths.Settings, []byte("{abîmé"), 0o600)
-	v.check = func(context.Context, string) error { return nil }
-	if err := v.Associate(context.Background(), French, "git@github.com:moi/travail.git"); err == nil {
+	v.openSetup()
+	v.finishSetup([]linked{{url: "git@github.com:moi/travail.git"}})
+	if v.setup.step != stepFailed {
 		t.Error("dépôt ajouté")
 	}
 	if data, _ := os.ReadFile(paths.Settings); string(data) != "{abîmé" {
@@ -278,19 +255,19 @@ func TestBug20261222DissociationShowsNoOtherRepository(t *testing.T) {
 	}
 	os.RemoveAll(string(repos.DirOf(paths.State, testRepo))) // ce que fait le service
 	v.Refresh()
-	if got := v.repos.info.Text; !strings.HasPrefix(got, "Aucun dépôt associé") {
+	if got := v.repos.info.Text; !strings.HasPrefix(got, "Aucun espace relié") {
 		t.Errorf("une fois le service passé : %q", got)
 	}
 }
 
 // Demande de Bertrand du 22/12/2026 : l'installateur Windows crée la clé SSH,
 // et la fenêtre la donne à copier dans GitHub.
-func TestAssociationShowsTheKeyOfNotiumBG(t *testing.T) {
+func TestSettingsShowTheKeyOfNotiumBG(t *testing.T) {
 	v, _ := repoView(t)
 	v.PublicKey = "ssh-ed25519 AAAA notium-bg"
-	content := v.keyContent()
+	content := v.settingsContent()
 	w := test.NewTempWindow(t, content)
-	w.Resize(fyne.NewSize(500, 200))
+	w.Resize(fyne.NewSize(720, 600))
 	var copyKey *widget.Button
 	for _, o := range test.LaidOutObjects(content) {
 		if b, ok := o.(*widget.Button); ok && b.Text == "Copier la clé" {

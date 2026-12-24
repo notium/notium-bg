@@ -80,7 +80,7 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 ; Clé SSH réservée à Notium BG, créée la première fois et réutilisée ensuite ; la fenêtre la montre.
 Filename: "{app}\notium-bg.exe"; Parameters: "cle-ssh"; StatusMsg: "Création de la clé SSH de Notium BG…"
 Filename: "{app}\notium-bg.exe"; Parameters: "run"; Flags: nowait
-Filename: "{app}\notium-bg.exe"; Parameters: "fenetre"; Description: "Ouvrir Notium BG pour associer le dépôt des notes"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\notium-bg.exe"; Parameters: "fenetre"; Description: "Ouvrir Notium BG pour relier vos notes"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 ; Rien ne reste sur le poste ; les notes sont dans le dépôt distant. Une mise à

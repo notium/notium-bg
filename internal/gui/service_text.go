@@ -28,7 +28,7 @@ var serviceTexts = map[string]string{
 	"un autre notium-bg utilise déjà ce dossier": "another notium-bg already uses this folder",
 
 	// Raisons d'une tâche (service).
-	"transcription déjà présente dans le dépôt":                   "transcription already in the repository",
+	"transcription déjà présente dans le dépôt":                   "transcription already in the space",
 	"l'enregistrement a été supprimé":                             "the recording was deleted",
 	"l'enregistrement n'est plus cité par une note":               "no note refers to the recording any more",
 	"envoi impossible, nouvel essai au prochain passage":          "sending failed, will retry on the next run",
@@ -39,15 +39,17 @@ var serviceTexts = map[string]string{
 
 	// Causes d'un échec de git (gitrepo).
 	"clé SSH refusée ou indisponible":                      "SSH key rejected or unavailable",
+	"droit d'écriture manquant":                            "write access missing",
 	"hôte SSH non reconnu":                                 "unknown SSH host",
-	"dépôt introuvable":                                    "repository not found",
+	"dépôt introuvable":                                    "space not found",
 	"serveur injoignable":                                  "server unreachable",
 	"commande ssh introuvable":                             "ssh command not found",
 	"identifiants demandés":                                "credentials requested",
 	"disque plein":                                         "disk full",
-	"accès au dépôt refusé":                                "access to the repository denied",
+	"accès au dépôt refusé":                                "access to the space denied",
 	"envoi refusé, le service distant a changé":            "sending rejected, the remote has changed",
 	"branche des notes introuvable sur le service distant": "notes branch not found on the remote",
+	"le service distant est encore vide":                   "the remote is still empty",
 	"adresse invalide":                                     "invalid address",
 
 	// Enregistrement illisible (audio) ou moteur en échec (whisper).
@@ -86,6 +88,14 @@ var servicePatterns = []struct {
 	{regexp.MustCompile(`^identifiant (\S+) invalide$`), "invalid identifier $1"},
 }
 
+// frenchTexts parle d'« espace », comme le reste de la fenêtre, là où le service
+// parle de dépôt.
+var frenchTexts = strings.NewReplacer(
+	"dépôt introuvable", "espace introuvable",
+	"accès au dépôt refusé", "accès à l'espace refusé",
+	"transcription déjà présente dans le dépôt", "transcription déjà présente dans l'espace",
+)
+
 // gitCode est l'échec d'une commande git : « code 128 (dépôt introuvable) ».
 var gitCode = regexp.MustCompile(`^(code -?\d+) \(([^)]+)\)$`)
 
@@ -93,7 +103,7 @@ var gitCode = regexp.MustCompile(`^(code -?\d+) \(([^)]+)\)$`)
 // (hint) se choisissent toujours sur le texte d'origine.
 func (l Lang) service(text string) string {
 	if l != English {
-		return text
+		return frenchTexts.Replace(text)
 	}
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {

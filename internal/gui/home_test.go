@@ -66,7 +66,7 @@ func TestHomeShowsTheRunningTranscription(t *testing.T) {
 	if h.Rows[0].Brief != "Décodage : format non reconnu" || !v.homePage.rows[0].retry.Visible() || v.homePage.rows[1].retry.Visible() || v.homePage.rows[2].content.Visible() {
 		t.Errorf("lignes %+v", h.Rows)
 	}
-	if h.Footer != "1 terminée, la dernière à 15:05" || h.Status != "Service actif, dépôt synchronisé à 16:00" {
+	if h.Footer != "1 terminée, la dernière à 15:05" || h.Status != "Service actif, espace synchronisé à 16:00" {
 		t.Errorf("bas %q, haut %q", h.Footer, h.Status)
 	}
 	test.Tap(v.homePage.rows[0].retry)
@@ -172,12 +172,12 @@ func TestBug20261223WindowIsAlwaysDark(t *testing.T) {
 
 func TestFailureTitle(t *testing.T) {
 	for _, c := range []struct{ name, err, want string }{
-		{"", "clonage : git clone : code 128 (dépôt introuvable) : ERROR", "Dépôt introuvable"},
-		{"maison", "clonage : git clone : code 128 (dépôt introuvable)", "Dépôt « maison » introuvable"},
+		{"", "clonage : git clone : code 128 (dépôt introuvable) : ERROR", "Espace introuvable"},
+		{"maison", "clonage : git clone : code 128 (dépôt introuvable)", "Espace « maison » introuvable"},
 		{"", "synchronisation : git fetch : code 128 (serveur injoignable)", "Serveur injoignable"},
-		{"maison", "synchronisation : git fetch : code 128 (serveur injoignable)", "Dépôt « maison » : serveur injoignable"},
+		{"maison", "synchronisation : git fetch : code 128 (serveur injoignable)", "Espace « maison » : serveur injoignable"},
 		{"", "envoi : git push : code 1", "Le dernier passage a échoué"},
-		{"maison", "envoi : git push : code 1", "Dépôt « maison » en échec"},
+		{"maison", "envoi : git push : code 1", "Espace « maison » en échec"},
 	} {
 		if got := failureTitle(French, Failure{Name: c.name, Status: settings.Status{Error: c.err}}); got != c.want {
 			t.Errorf("%q : %q", c.err, got)

@@ -13,9 +13,11 @@ import (
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
 
+	"github.com/notium/notium-bg/internal/github"
 	"github.com/notium/notium-bg/internal/gitrepo"
 	"github.com/notium/notium-bg/internal/instance"
 	"github.com/notium/notium-bg/internal/repos"
+	"github.com/notium/notium-bg/internal/sshkey"
 	"github.com/notium/notium-bg/internal/tasks"
 	"github.com/notium/notium-bg/internal/updates"
 )
@@ -45,6 +47,8 @@ type View struct {
 	// compte qui héberge les notes ; vide, il utilise celles de
 	// l'utilisateur.
 	PublicKey string
+	// Key est la même clé ; les clés propres à un espace sont rangées à côté.
+	Key sshkey.Key
 	// Installed est la version installée (« 1.2.0 ») ; vide, la fenêtre ne
 	// cherche pas de nouvelle version.
 	Installed string
@@ -72,9 +76,13 @@ type View struct {
 	update  *updatePanel
 	// language est le choix de la langue, dans les réglages.
 	language *widget.Select
-	// checking dit que l'accès à un dépôt est en cours de vérification, starting
-	// que le service démarre : un changement de langue ne l'oublie pas.
-	checking, starting bool
+	// setup est l'assistant de configuration, nil s'il est fermé ; setupPage
+	// montre son écran.
+	setup     *setup
+	setupPage *fyne.Container
+	// starting dit que le service démarre : un changement de langue ne l'oublie
+	// pas.
+	starting bool
 	// updates est le résultat des vérifications de version, lu une fois ;
 	// updating dit qu'une vérification est en cours.
 	updates  *updates.State
@@ -83,6 +91,9 @@ type View struct {
 	// dernier rafraîchissement.
 	associated []string
 	running    bool
+	// accounts donne, par adresse, le compte GitHub qui a servi à relier un
+	// espace, au dernier rafraîchissement.
+	accounts map[string]string
 	// failures sont les dépôts associés dont le dernier passage a échoué, au
 	// dernier rafraîchissement.
 	failures []Failure
@@ -90,12 +101,20 @@ type View struct {
 	// dit qu'un dépôt n'en a encore aucune.
 	synced   time.Time
 	unsynced bool
+	// emptySpaces compte les espaces reliés mais encore vides.
+	emptySpaces int
 	// leftovers dit où en est la suppression d'un dépôt dissocié.
 	leftovers string
 	// settingsErr dit pourquoi les réglages sont illisibles.
 	settingsErr error
-	// check vérifie l'accès à un dépôt ; remplacée dans les tests.
-	check func(ctx context.Context, url string) error
+	// check vérifie l'accès à un dépôt, github dialogue avec GitHub et openURL
+	// ouvre le navigateur ; remplacés dans les tests.
+	check   func(ctx context.Context, url, sshConfig string) error
+	github  github.API
+	openURL func(*url.URL) error
+	// installEvery est le délai entre deux vérifications de l'autorisation de
+	// Notium, keyRetry celui entre deux essais d'une clé tout juste déposée.
+	installEvery, keyRetry time.Duration
 	// latest lit le numéro de la dernière version ; remplacée dans les tests.
 	latest func(ctx context.Context) (updates.Version, error)
 	// do lance une fonction dans le fil de l'interface ; remplacée dans les
@@ -115,7 +134,9 @@ type View struct {
 // réglages.
 func New(app fyne.App, paths Paths) *View {
 	app.Settings().SetTheme(Theme())
-	v := &View{Name: "Notium BG", Unit: "notium-bg", app: app, paths: paths, loc: time.Local, check: gitrepo.Check, do: fyne.Do}
+	v := &View{Name: "Notium BG", Unit: "notium-bg", app: app, paths: paths, loc: time.Local, do: fyne.Do,
+		Key: sshkey.Key{Dir: filepath.Join(paths.State, "ssh")}, check: gitrepo.Check, github: github.New(), openURL: app.OpenURL,
+		installEvery: 5 * time.Second, keyRetry: 3 * time.Second}
 	v.confirmCalm = v.askCalm
 	v.latest = func(ctx context.Context) (updates.Version, error) { return updates.Latest(ctx, updates.URL) }
 	v.system = systemLanguage()
@@ -145,14 +166,17 @@ func (v *View) Content() fyne.CanvasObject {
 }
 
 func (v *View) fillRoot() {
+	v.setupPage = container.NewStack()
+	v.renderSetup()
 	v.pages = map[pageName]fyne.CanvasObject{
 		pageHome:     v.homePage.content,
 		pageTasks:    v.tasksContent(),
 		pageRepos:    v.reposContent(),
 		pageSettings: v.settingsContent(),
+		pageSetup:    v.setupPage,
 	}
 	v.root.Objects = nil
-	for _, name := range []pageName{pageHome, pageTasks, pageRepos, pageSettings} {
+	for _, name := range []pageName{pageHome, pageTasks, pageRepos, pageSettings, pageSetup} {
 		v.root.Add(v.pages[name])
 	}
 	v.show(v.page)

@@ -41,11 +41,19 @@ func NewRemote(t testing.TB, files map[string]string) (remote string, phone *Pho
 	root := t.TempDir()
 	remote = filepath.Join(root, "remote.git")
 	Git(t, root, "init", "--quiet", "--bare", "--initial-branch=main", remote)
-	phone = &Phone{t: t, Dir: filepath.Join(root, "phone")}
-	Git(t, root, "clone", "--quiet", remote, phone.Dir)
-	Git(t, phone.Dir, "checkout", "--quiet", "-B", "main")
+	phone = Clone(t, remote)
 	phone.Commit("Création", files)
 	return remote, phone
+}
+
+// Clone crée un téléphone sur le dépôt [remote], même vide.
+func Clone(t testing.TB, remote string) *Phone {
+	t.Helper()
+	root := t.TempDir()
+	phone := &Phone{t: t, Dir: filepath.Join(root, "phone")}
+	Git(t, root, "clone", "--quiet", remote, phone.Dir)
+	Git(t, phone.Dir, "checkout", "--quiet", "-B", "main")
+	return phone
 }
 
 // Commit écrit [files] et les envoie dans un commit.

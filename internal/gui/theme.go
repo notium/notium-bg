@@ -23,6 +23,7 @@ var darkColors = map[fyne.ThemeColorName]color.Color{
 	theme.ColorNameWarning:           color.NRGBA{R: 0xff, G: 0xb7, B: 0x4d, A: 0xff},
 	theme.ColorNameSuccess:           color.NRGBA{R: 0x5f, G: 0xd0, B: 0x68, A: 0xff},
 	theme.ColorNameHyperlink:         color.NRGBA{R: 0x6f, G: 0xa0, B: 0xff, A: 0xff},
+	theme.ColorNameInputBorder:       color.NRGBA{R: 0x80, G: 0x80, B: 0x8a, A: 0xff}, // cases à cocher
 	theme.ColorNameSeparator:         color.NRGBA{R: 0x30, G: 0x30, B: 0x36, A: 0xff},
 	theme.ColorNameOverlayBackground: color.NRGBA{R: 0x21, G: 0x21, B: 0x24, A: 0xff},
 }
@@ -35,10 +36,16 @@ func (t darkTheme) Color(name fyne.ThemeColorName, _ fyne.ThemeVariant) color.Co
 	return t.Theme.Color(name, theme.VariantDark)
 }
 
-// Size agrandit un peu les petits textes.
+// sizeNameCode est la taille du code à saisir sur GitHub, propre à Notium BG.
+const sizeNameCode fyne.ThemeSizeName = "notium-bg-code"
+
+// Size agrandit un peu les petits textes et ajoute la taille du code.
 func (t darkTheme) Size(name fyne.ThemeSizeName) float32 {
-	if name == theme.SizeNameCaptionText {
+	switch name {
+	case theme.SizeNameCaptionText:
 		return 12
+	case sizeNameCode:
+		return 36
 	}
 	return t.Theme.Size(name)
 }

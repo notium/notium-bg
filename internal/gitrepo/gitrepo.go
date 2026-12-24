@@ -35,15 +35,20 @@ const (
 // d'autres commits entre-temps.
 var ErrRejected = errors.New("git : envoi refusé, le service distant a changé")
 
+// ErrEmpty signale un service distant où rien n'a encore été envoyé.
+var ErrEmpty = errors.New("git : le service distant est encore vide")
+
 // Repo est un clone de travail.
 type Repo struct {
+	URL    string // adresse du service distant
 	Dir    string
 	Remote string // nom du service distant, « origin »
 	Branch string // branche des notes sur le service distant
 }
 
 // Open ouvre le clone [dir] ou le crée depuis [url]. La branche suivie est
-// celle par défaut du service distant, sinon main, sinon master.
+// celle par défaut du service distant, sinon main, sinon master. Un service
+// distant vide rend [ErrEmpty] ; le clone gardé sert dès la première note.
 func Open(ctx context.Context, url, dir string) (*Repo, error) {
 	if _, err := os.Stat(filepath.Join(dir, ".git")); errors.Is(err, os.ErrNotExist) {
 		if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
@@ -51,7 +56,7 @@ func Open(ctx context.Context, url, dir string) (*Repo, error) {
 		}
 		tmp := dir + ".clone"
 		_ = os.RemoveAll(tmp) // Reste d'un clonage interrompu.
-		if _, err := run(ctx, "", "clone", "--quiet", "--origin", "origin", "--", url, tmp); err != nil {
+		if _, err := run(ctx, "", configFor(url), "clone", "--quiet", "--origin", "origin", "--", url, tmp); err != nil {
 			return nil, err
 		}
 		if err := atomicfile.Rename(tmp, dir); err != nil {
@@ -62,10 +67,20 @@ func Open(ctx context.Context, url, dir string) (*Repo, error) {
 	} else if err := removeStaleLocks(filepath.Join(dir, ".git")); err != nil {
 		return nil, err
 	}
-	r := &Repo{Dir: dir, Remote: "origin"}
+	r := &Repo{URL: url, Dir: dir, Remote: "origin"}
 	b, err := r.defaultBranch(ctx)
 	if err != nil {
-		return nil, err
+		// Clone d'un espace vide : la première note est peut-être arrivée depuis.
+		if _, ferr := r.git(ctx, "fetch", "--quiet", "--prune", r.Remote); ferr != nil {
+			return nil, ferr
+		}
+		_, _ = r.git(ctx, "remote", "set-head", r.Remote, "--auto")
+		if b, err = r.defaultBranch(ctx); err != nil {
+			if refs, rerr := r.git(ctx, "for-each-ref", "--count=1", "refs/remotes/"+r.Remote); rerr == nil && refs == "" {
+				return nil, ErrEmpty
+			}
+			return nil, err
+		}
 	}
 	r.Branch = b
 	return r, nil
@@ -197,9 +212,11 @@ var causes = []struct {
 }{
 	{"clé SSH refusée ou indisponible", []string{"permission denied (publickey"}},
 	{"hôte SSH non reconnu", []string{"host key verification failed"}},
+	{"droit d'écriture manquant", []string{"marked as read only", "does not have write access", "not allowed to push", "denied to "}},
 	{"dépôt introuvable", []string{"repository not found", "does not exist", "does not appear to be a git repository"}},
 	{"serveur injoignable", []string{"could not resolve host", "connection timed out", "operation timed out",
-		"network is unreachable", "no route to host", "connection refused", "connection closed", "connection reset"}},
+		"network is unreachable", "no route to host", "connection refused", "connection closed", "connection reset",
+		"could not resolve hostname", "timeout, server", "broken pipe"}},
 	{"commande ssh introuvable", []string{"ssh: not found", "cannot run ssh"}},
 	{"identifiants demandés", []string{"terminal prompts disabled", "could not read username", "could not read password"}},
 	{"disque plein", []string{"no space left on device"}},
@@ -220,12 +237,13 @@ func cause(out string) string {
 }
 
 func (r *Repo) git(ctx context.Context, args ...string) (string, error) {
-	return run(ctx, r.Dir, args...)
+	return run(ctx, r.Dir, configFor(r.URL), args...)
 }
 
 // run lance git sans interaction : ni invite de mot de passe, ni éditeur,
-// ni pager, messages en anglais pour être reconnus.
-func run(ctx context.Context, dir string, args ...string) (string, error) {
+// ni pager, messages en anglais pour être reconnus. [sshConfig] est la
+// configuration de ssh, ou "" pour celle de l'utilisateur.
+func run(ctx context.Context, dir, sshConfig string, args ...string) (string, error) {
 	// Les notes gardent leurs fins de ligne : Git pour Windows les
 	// convertirait en CRLF, puis en LF à l'envoi (CA-BG-3).
 	config := []string{"-c", "core.autocrlf=false", "-c", "core.longpaths=true"}
@@ -235,7 +253,7 @@ func run(ctx context.Context, dir string, args ...string) (string, error) {
 	cmd.Env = append(os.Environ(),
 		"GIT_TERMINAL_PROMPT=0", "GIT_EDITOR=true", "GIT_PAGER=cat", "LC_ALL=C",
 		"GCM_INTERACTIVE=never", // Git pour Windows ouvrirait une fenêtre de connexion.
-		"GIT_SSH_COMMAND="+sshCommand())
+		"GIT_SSH_COMMAND="+sshCommand(sshConfig))
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out
@@ -259,30 +277,55 @@ func run(ctx context.Context, dir string, args ...string) (string, error) {
 	return text, nil
 }
 
-// SSHConfig est la configuration de ssh à utiliser (package sshkey), fixée au
-// démarrage ; vide, celle de l'utilisateur.
-var SSHConfig string
+// SSHConfig rend la configuration de ssh à utiliser pour le dépôt [url]
+// (package sshkey), donc la clé qui l'ouvre ; "", celle de l'utilisateur. Elle
+// est fixée au démarrage.
+var SSHConfig func(url string) string
+
+func configFor(url string) string {
+	if SSHConfig == nil {
+		return ""
+	}
+	return SSHConfig(url)
+}
 
 // sshCommand est la commande ssh de git, qui la confie à un shell.
-func sshCommand() string {
+func sshCommand(config string) string {
 	// Un serveur qui ne répond pas ne doit pas retenir longtemps les autres
 	// dépôts : 15 secondes pour se connecter, une minute de silence ensuite.
 	command := "ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
-	if SSHConfig != "" {
-		command += " -F '" + strings.ReplaceAll(filepath.ToSlash(SSHConfig), "'", `'\''`) + "'"
+	if config != "" {
+		command += " -F '" + strings.ReplaceAll(filepath.ToSlash(config), "'", `'\''`) + "'"
 	}
 	return command
 }
 
-// Check vérifie que le dépôt [url] est joignable sans invite : adresse,
-// clé SSH, droits de lecture. Les droits d'écriture ne se vérifient qu'au
-// premier envoi.
-func Check(ctx context.Context, url string) error {
+// Check vérifie, sans invite et sans rien y changer, que le dépôt [url] se lit
+// et s'écrit avec la configuration de ssh [sshConfig] (vide, celle de
+// l'utilisateur) : adresse, clé, droits. L'envoi est seulement simulé.
+func Check(ctx context.Context, url, sshConfig string) error {
 	if strings.HasPrefix(strings.TrimSpace(url), "-") {
 		return errors.New("git : adresse invalide")
 	}
-	_, err := run(ctx, "", "ls-remote", "--quiet", "--heads", "--", url)
-	return err
+	if _, err := run(ctx, "", sshConfig, "ls-remote", "--quiet", "--heads", "--", url); err != nil {
+		return err
+	}
+	dir, err := os.MkdirTemp("", "notium-bg-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	for _, args := range [][]string{
+		{"init", "--quiet"},
+		{"-c", "user.name=" + AuthorName, "-c", "user.email=" + AuthorEmail, "-c", "commit.gpgsign=false",
+			"commit", "--quiet", "--no-verify", "--allow-empty", "-m", "Vérification"},
+		{"push", "--quiet", "--dry-run", "--", url, "HEAD:refs/heads/notium-bg-verification"},
+	} {
+		if _, err := run(ctx, dir, sshConfig, args...); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // CloneURL rend l'adresse du service distant du clone [dir], ou "" s'il n'y
@@ -291,7 +334,7 @@ func CloneURL(ctx context.Context, dir string) (string, error) {
 	if _, err := os.Stat(filepath.Join(dir, ".git")); errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	}
-	return run(ctx, dir, "remote", "get-url", "origin")
+	return run(ctx, dir, "", "remote", "get-url", "origin")
 }
 
 // Explain rend [err] avec, pour une erreur de git, la ligne de sa sortie qui

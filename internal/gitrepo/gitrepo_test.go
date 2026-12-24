@@ -100,18 +100,18 @@ func TestErrorsDoNotCarryPaths(t *testing.T) {
 func TestCheckAndCloneURL(t *testing.T) {
 	remote, _ := gittest.NewRemote(t, map[string]string{"Note.md": "x\n"})
 	ctx := context.Background()
-	if err := Check(ctx, remote); err != nil {
+	if err := Check(ctx, remote, ""); err != nil {
 		t.Errorf("dépôt joignable refusé : %v", err)
 	}
 	missing := filepath.Join(t.TempDir(), "absent.git")
-	err := Check(ctx, missing)
+	err := Check(ctx, missing, "")
 	if err == nil {
 		t.Fatal("dépôt absent accepté")
 	}
 	if got := Explain(err); !strings.Contains(got, "git ls-remote") || !strings.Contains(got, "fatal:") {
 		t.Errorf("explication %q", got)
 	}
-	if err := Check(ctx, "--upload-pack=touch /tmp/x"); err == nil {
+	if err := Check(ctx, "--upload-pack=touch /tmp/x", ""); err == nil {
 		t.Error("option passée pour une adresse")
 	}
 

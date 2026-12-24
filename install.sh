@@ -164,7 +164,8 @@ desinstaller_tout() {
   info "Commande, service, entrée du menu et clé SSH $cle_ssh retirés."
   info "Réglages, copie locale des notes, état des transcriptions et journal supprimés."
   info "Vos notes restent dans le dépôt distant."
-  info "Si vous aviez ajouté cette clé à GitHub, retirez-la aussi de votre compte."
+  info "Clés SSH des espaces reliés supprimées du poste."
+  info "Retirez aussi les clés « $titre » de GitHub ou de votre hébergeur."
   # Les deux éditions partagent les modèles : la dernière retirée les supprime.
   if [ -e "$bin_dir/$autre_nom" ]; then
     info "Modèles gardés pour $autre_nom, encore installé : $models_dir"
@@ -479,20 +480,8 @@ esac
 info "État du service : systemctl --user status $nom"
 info "Mise à jour : relancer la même commande d'installation."
 if [ ! -s "$config_dir/reglages.json" ]; then
-  if [ -n "$cle_publique" ]; then
-    etape "Il reste trois étapes"
-    info "1. Copiez la clé SSH de $titre : toute la ligne ci-dessous"
-    info "   (triple clic dessus, puis Ctrl+Maj+C)."
-    # Sans retrait, pour que le triple clic ne prenne que la clé.
-    printf '\n%s\n\n' "$cle_publique"
-    info "2. Ajoutez-la à votre compte GitHub : ouvrez https://github.com/settings/ssh/new,"
-    info "   collez-la dans « Key », puis « Add SSH key »."
-    info "3. Associez maintenant le dépôt des notes : touche Super, puis « $titre »"
-    info "   (ou $bin_dir/$nom fenetre)."
-    info "La fenêtre montre aussi la clé, avec les boutons « Copier la clé » et « Ouvrir GitHub »."
-  else
-    info "Associez maintenant le dépôt des notes : touche Super, puis « $titre »"
-    info "(ou $bin_dir/$nom fenetre)."
-  fi
-  [ "$dev" = 0 ] || info "Choisissez un autre dépôt que celui de Notium BG : les deux éditions écriraient sinon dans les mêmes notes."
+  info "Reliez maintenant vos notes : touche Super, puis « $titre »"
+  info "(ou $bin_dir/$nom fenetre). L'assistant s'occupe du reste avec GitHub."
+  info "Activez d'abord la synchronisation dans Notium, si ce n'est pas fait."
+  [ "$dev" = 0 ] || info "Choisissez un autre espace que celui de Notium BG : les deux éditions écriraient sinon dans les mêmes notes."
 fi
