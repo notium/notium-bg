@@ -540,7 +540,7 @@ func (v *View) unlinkedStep() []fyne.CanvasObject {
 		clean = fmt.Sprintf(l.T("Pour tout nettoyer, supprimez aussi la clé sur GitHub : « %s ».", "To clean up everything, also delete the key on GitHub: “%s”."), v.keyTitle())
 		open = l.T("Ouvrir GitHub", "Open GitHub")
 	}
-	buttons := []fyne.CanvasObject{widget.NewButton(l.T("Plus tard", "Later"), v.setupBack)}
+	buttons := []fyne.CanvasObject{widget.NewButton(l.T("OK", "OK"), v.setupBack)}
 	if page := keysPage(s.url); page != "" {
 		buttons = append(buttons, primary(open, linkResource(), func() { v.open(page) }))
 	}

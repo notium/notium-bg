@@ -666,7 +666,28 @@ func TestCABG21UnlinkingDeletesOnlyItsKey(t *testing.T) {
 	if !slices.Equal(v.opened, []string{"https://github.com/camille/notium-notes/settings/keys"}) {
 		t.Errorf("page %q", v.opened)
 	}
-	v.tap("Plus tard")
+	v.tap("OK")
+	if v.page != pageRepos {
+		t.Errorf("page %v", v.page)
+	}
+}
+
+// Bug signalé le 24/12/2026 : le seul bouton pour quitter l'écran d'un espace
+// dissocié s'appelait « Plus tard », même une fois la clé supprimée sur GitHub.
+func TestBug20261224UnlinkedScreenClosesWithOK(t *testing.T) {
+	v := setupView(t, &fakeGitHub{login: "camille", spaces: []github.Space{space("notium-notes")}})
+	v.startSetup()
+	v.askCode()
+	v.wait(stepSpaces)
+	v.tap("Relier cet espace")
+	v.wait(stepDone)
+	v.show(pageRepos)
+	v.unlink(addressOf("notium-notes"))
+	if strings.Contains(v.texts(), "Plus tard") {
+		t.Errorf("« Plus tard » encore présent : %q", v.texts())
+	}
+	v.tap("Ouvrir GitHub")
+	v.tap("OK")
 	if v.page != pageRepos {
 		t.Errorf("page %v", v.page)
 	}
