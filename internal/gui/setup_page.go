@@ -347,7 +347,7 @@ func (v *View) noSpaceStep() []fyne.CanvasObject {
 	s, l := v.setup, v.lang
 	r := newRing()
 	r.set(l, MoodWaiting, 0)
-	r.icon.SetResource(theme.NewWarningThemedResource(theme.StorageIcon()))
+	r.icon.SetResource(theme.NewWarningThemedResource(theme.FolderIcon()))
 	list := []fyne.CanvasObject{
 		container.NewCenter(r), newGap(6),
 		heading(l.T("Activez d'abord la synchronisation dans Notium", "First, turn on sync in Notium"), fyne.TextAlignCenter),

@@ -294,7 +294,7 @@ func (v *View) newHomePage() {
 		return b
 	}
 	p.menu = container.NewHBox(
-		flat(l.T("Espaces", "Spaces"), theme.StorageIcon(), func() { v.show(pageRepos) }),
+		flat(l.T("Espaces", "Spaces"), theme.FolderIcon(), func() { v.show(pageRepos) }),
 		flat(l.T("Réglages", "Settings"), theme.SettingsIcon(), func() { v.show(pageSettings) }),
 		flat(l.T("Journal", "Log"), theme.DocumentIcon(), func() { _ = v.app.OpenURL(fileURL(v.paths.Journal)) }))
 	top := container.NewPadded(container.NewBorder(nil, nil, dotBox(p.dot), p.menu, p.status))
