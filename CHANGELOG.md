@@ -1,5 +1,33 @@
 # Notes de version
 
+## 2.0.0
+
+Version majeure : un assistant relie vos notes sans connaître Git, et la fenêtre existe en français et en anglais.
+
+### Mise à jour
+
+Sous Linux, relancer la commande d'installation : elle prend la dernière version publiée et garde les réglages, les modèles et l'état des transcriptions.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/notium/notium-bg/main/install.sh | bash
+```
+
+Sous Windows, lancer `notium-bg-2.0.0-windows-setup.exe` par-dessus la version installée.
+
+Les dépôts déjà associés continuent avec la même clé SSH, sans rien refaire. Revenir ensuite à une version antérieure demande d'associer de nouveau les espaces reliés avec l'assistant.
+
+### Changements
+
+- **Assistant de configuration.** Avec GitHub, saisissez un code sur la page de GitHub, choisissez vos espaces, et Notium BG s'occupe du reste : il n'y a plus de clé à copier. L'accès à votre compte n'est jamais écrit sur le disque, et il est oublié ensuite. Notium BG refuse un espace public et ne crée jamais d'espace.
+- **Configuration manuelle** pour un autre hébergeur ou un serveur personnel : l'adresse de la page du navigateur suffit, la fenêtre montre l'adresse SSH qu'elle en tire. L'accès est vérifié en lecture et en écriture avant de relier le dépôt.
+- **Une clé SSH par espace**, qui n'ouvre que cet espace. Des espaces de plusieurs comptes GitHub se relient sans invitation. Dissocier un espace supprime sa clé du poste, et la fenêtre dit où la retirer chez GitHub.
+- **« Reconnecter »** rétablit l'accès à un espace que l'hébergeur refuse, sans toucher aux autres.
+- **Un espace encore vide** attend la première note au lieu d'être en échec.
+- **Français ou anglais.** La fenêtre suit la langue du système : français s'il est en français, anglais sinon. La langue se choisit aussi dans « Réglages » et change aussitôt.
+- **Nouvelles versions annoncées** en bas de la page d'accueil. Une fois par jour, quand la fenêtre est ouverte, Notium BG lit le numéro de la dernière version sur notium.org, sans rien envoyer sur vous ni sur vos notes. « Vérifier les nouvelles versions », dans « Réglages », désactive cette lecture.
+- La fenêtre parle d'« espace » plutôt que de « dépôt », sauf en configuration manuelle, et ses menus ont une icône.
+- Le nom « Notium » et le logo ne sont plus couverts par la licence CeCILL v2.1. La licence du code ne change pas : voir le README.
+
 ## 1.1.0
 
 Version mineure : une nouvelle fenêtre, plus lisible et toujours sombre.

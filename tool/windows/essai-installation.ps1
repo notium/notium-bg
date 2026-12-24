@@ -138,6 +138,26 @@ Copy-Item "$ssh\notium_bg.pub" $autorisees
 icacls $autorisees /inheritance:r /grant 'SYSTEM:F' /grant 'BUILTIN\Administrators:F' | Out-Null
 $r = Lancer "$app\git\usr\bin\ssh.exe" '-F', "`"$travail\ssh\ssh\config`"", '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new', "$env:USERNAME@localhost", 'echo', 'connecte'
 Verifier ($r.Texte -match 'connecte') "clé acceptée par un serveur ssh $($r.Texte)"
+
+Write-Host '== Clé propre à un espace, avec le Git installé seulement'
+# git passe ses commandes au serveur entre apostrophes, que cmd.exe ne lit pas.
+$bash = "$env:ProgramFiles\Git\bin\bash.exe"
+New-ItemProperty 'HKLM:\SOFTWARE\OpenSSH' -Name DefaultShell -Value $bash -PropertyType String -Force | Out-Null
+Restart-Service sshd
+$espace = "$env:RUNNER_TEMP\espace.git"
+& $gitTest config --global --add safe.directory '*'
+& $gitTest clone -q --bare $distant $espace 2>$null
+$env:NOTIUM_ESSAI_SSH_URL = "$env:USERNAME@localhost:$($espace.Replace('\', '/'))"
+$env:NOTIUM_ESSAI_SSH_CLES = $autorisees
+# Avec la clé commune, un serveur doit déjà être connu.
+$empreinte = Get-Content "$env:ProgramData\ssh\ssh_host_ed25519_key.pub"
+[IO.File]::AppendAllText("$ssh\known_hosts", "localhost $empreinte`n")
+$env:PATH = "$app\git\cmd;$env:SystemRoot\System32;$env:SystemRoot"
+$essai = (Resolve-Path "$PSScriptRoot\..\..\dist\windows\tests\internal\gitrepo\essai.exe").Path
+$r = Lancer $essai '-test.v', '-test.timeout=3m', '-test.run=^TestCABG14WindowsUsesOnlyTheKeyOfTheSpace$'
+Write-Host $r.Texte
+Verifier ($r.Code -eq 0 -and $r.Texte -match '--- PASS: TestCABG14Windows') 'seule la clé de l''espace sert'
+Remove-Item Env:NOTIUM_ESSAI_SSH_URL, Env:NOTIUM_ESSAI_SSH_CLES
 $env:PATH = $chemin
 
 & $gitTest -C $telephone -c core.autocrlf=false pull -q origin main
