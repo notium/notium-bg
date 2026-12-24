@@ -106,6 +106,7 @@ func (v *View) refreshRepos() {
 	p, l := v.repos, v.lang
 	v.associated, v.accounts, v.failures, v.synced, v.unsynced, v.emptySpaces = s.Repos, s.GitHub, nil, time.Time{}, false, 0
 	v.refreshCalm(s)
+	v.refreshUpdate(s)
 	p.setRepos(v)
 	for _, r := range p.rows {
 		status := v.statusOf(r.url)
@@ -232,7 +233,7 @@ func (v *View) keyButtons() fyne.CanvasObject {
 		v.app.Clipboard().SetContent(v.PublicKey)
 		copyKey.SetText(l.T("Clé copiée", "Key copied"))
 	})
-	open := widget.NewButtonWithIcon(l.T("Ouvrir GitHub", "Open GitHub"), theme.ComputerIcon(), func() {
+	open := widget.NewButtonWithIcon(l.T("Ouvrir GitHub", "Open GitHub"), linkResource(), func() {
 		v.open(githubKeysURL)
 	})
 	return container.NewHBox(copyKey, open)

@@ -39,6 +39,9 @@ type Settings struct {
 	// Language est la langue choisie pour la fenêtre, [French] ou [English] ;
 	// vide, elle suit celle du système. Le service ne s'en sert pas.
 	Language string `json:"language,omitempty"`
+	// NoUpdateCheck désactive la vérification des nouvelles versions par la
+	// fenêtre, activée par défaut. Le service ne s'en sert pas.
+	NoUpdateCheck bool `json:"no_update_check,omitempty"`
 }
 
 // French et English sont les langues de la fenêtre.

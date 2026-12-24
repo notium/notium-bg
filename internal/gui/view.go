@@ -19,6 +19,7 @@ import (
 	"github.com/notium/notium-bg/internal/repos"
 	"github.com/notium/notium-bg/internal/sshkey"
 	"github.com/notium/notium-bg/internal/tasks"
+	"github.com/notium/notium-bg/internal/updates"
 )
 
 // Paths sont les fichiers lus par l'interface.
@@ -48,6 +49,9 @@ type View struct {
 	PublicKey string
 	// Key est la même clé ; les clés propres à un espace sont rangées à côté.
 	Key sshkey.Key
+	// Installed est la version installée (« 1.2.0 ») ; vide, la fenêtre ne
+	// cherche pas de nouvelle version.
+	Installed string
 
 	// lang est la langue de la fenêtre, system celle du système à l'ouverture.
 	lang, system Lang
@@ -69,6 +73,7 @@ type View struct {
 	entries []entry
 	repos   *repoPanel
 	calm    *calmPanel
+	update  *updatePanel
 	// language est le choix de la langue, dans les réglages.
 	language *widget.Select
 	// setup est l'assistant de configuration, nil s'il est fermé ; setupPage
@@ -78,6 +83,10 @@ type View struct {
 	// starting dit que le service démarre : un changement de langue ne l'oublie
 	// pas.
 	starting bool
+	// updates est le résultat des vérifications de version, lu une fois ;
+	// updating dit qu'une vérification est en cours.
+	updates  *updates.State
+	updating bool
 	// associated sont les dépôts des réglages, running l'état du service, au
 	// dernier rafraîchissement.
 	associated []string
@@ -106,6 +115,8 @@ type View struct {
 	// installEvery est le délai entre deux vérifications de l'autorisation de
 	// Notium, keyRetry celui entre deux essais d'une clé tout juste déposée.
 	installEvery, keyRetry time.Duration
+	// latest lit le numéro de la dernière version ; remplacée dans les tests.
+	latest func(ctx context.Context) (updates.Version, error)
 	// do lance une fonction dans le fil de l'interface ; remplacée dans les
 	// tests, où [fyne.Do] la lance dans la goroutine qui l'appelle.
 	do func(func())
@@ -127,6 +138,7 @@ func New(app fyne.App, paths Paths) *View {
 		Key: sshkey.Key{Dir: filepath.Join(paths.State, "ssh")}, check: gitrepo.Check, github: github.New(), openURL: app.OpenURL,
 		installEvery: 5 * time.Second, keyRetry: 3 * time.Second}
 	v.confirmCalm = v.askCalm
+	v.latest = func(ctx context.Context) (updates.Version, error) { return updates.Latest(ctx, updates.URL) }
 	v.system = systemLanguage()
 	v.setLanguage(v.system)
 	return v
@@ -137,6 +149,7 @@ func (v *View) build() {
 	v.newRepoPanel()
 	v.newCalmPanel()
 	v.newLanguageChoice()
+	v.newUpdatePanel()
 	v.newHomePage()
 	v.newTaskList()
 	if v.root != nil {

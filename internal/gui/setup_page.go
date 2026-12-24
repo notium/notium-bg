@@ -208,7 +208,7 @@ func (v *View) codeStep() []fyne.CanvasObject {
 		list = append(list, paragraph(l.T("Le code a expiré, en voici un nouveau.", "The code has expired, here is a new one."), fyne.TextAlignCenter))
 	}
 	list = append(list, container.NewCenter(newCard(container.NewPadded(code))), newGap(4),
-		centered(primary(l.T("Copier le code et ouvrir GitHub", "Copy the code and open GitHub"), theme.ComputerIcon(), func() {
+		centered(primary(l.T("Copier le code et ouvrir GitHub", "Copy the code and open GitHub"), linkResource(), func() {
 			v.app.Clipboard().SetContent(s.code.User)
 			v.open(s.code.Page)
 		})))
@@ -228,7 +228,7 @@ func (v *View) installStep() []fyne.CanvasObject {
 	l := v.lang
 	return append(v.withNotice([]fyne.CanvasObject{
 		heading(l.T("Dernière autorisation : permettez à Notium d'accéder à votre espace de notes", "Last authorization: allow Notium to access your notes space"), fyne.TextAlignCenter),
-		centered(primary(l.T("Ouvrir GitHub", "Open GitHub"), theme.ComputerIcon(), func() { v.open(github.InstallPage) })),
+		centered(primary(l.T("Ouvrir GitHub", "Open GitHub"), linkResource(), func() { v.open(github.InstallPage) })),
 		paragraph(l.T("Sur la page de GitHub, choisissez « All repositories », puis « Install ».", "On the GitHub page, choose “All repositories”, then “Install”."), fyne.TextAlignCenter),
 	}, fyne.TextAlignCenter),
 		quiet(l.T("En attente de votre accord sur GitHub…", "Waiting for your approval on GitHub…"), fyne.TextAlignCenter))
@@ -443,7 +443,7 @@ func (v *View) keyStep() []fyne.CanvasObject {
 	}
 	buttons := []fyne.CanvasObject{verify}
 	if page := keysPage(s.url); page != "" {
-		buttons = []fyne.CanvasObject{widget.NewButtonWithIcon(l.T("Ouvrir la page du dépôt", "Open the repository page"), theme.ComputerIcon(), func() { v.open(page) }), verify}
+		buttons = []fyne.CanvasObject{widget.NewButtonWithIcon(l.T("Ouvrir la page du dépôt", "Open the repository page"), linkResource(), func() { v.open(page) }), verify}
 	}
 	list := []fyne.CanvasObject{
 		heading(l.T("Autorisez cet ordinateur à ouvrir le dépôt", "Allow this computer to open the repository"), fyne.TextAlignLeading),
@@ -532,7 +532,7 @@ func (v *View) unlinkedStep() []fyne.CanvasObject {
 	}
 	buttons := []fyne.CanvasObject{widget.NewButton(l.T("Plus tard", "Later"), v.setupBack)}
 	if page := keysPage(s.url); page != "" {
-		buttons = append(buttons, primary(open, theme.ComputerIcon(), func() { v.open(page) }))
+		buttons = append(buttons, primary(open, linkResource(), func() { v.open(page) }))
 	}
 	return append(v.withNotice([]fyne.CanvasObject{
 		heading(fmt.Sprintf(l.T("L'espace « %s » est dissocié", "The “%s” space is unlinked"), s.key), fyne.TextAlignCenter),

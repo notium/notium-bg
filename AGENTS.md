@@ -76,6 +76,7 @@ go run ./tool/sbom -check
 | Appel à whisper.cpp (cgo) | `internal/transcribe/whisper/whisper.go` |
 | Décodage Ogg Opus et WAV | `internal/audio/` |
 | Fenêtre : données (`model.go`), rafraîchissement (`view.go`), accueil (`home.go`), autres pages (`pages.go`), espaces (`repo.go`), assistant de configuration (`setup.go` pour le déroulement, `setup_page.go` pour les écrans), délai avant transcription (`calm.go`), texte des erreurs (`failure.go`), langue (`lang.go`), textes du service en anglais (`service_text.go`), thème sombre (`theme.go`) | `internal/gui/` |
+| Annonce des nouvelles versions, par la fenêtre seulement | `internal/updates/updates.go`, `internal/gui/update.go` ; fichier lu : dépôt `notium-web` |
 | Réglages écrits par la fenêtre, état écrit par le service | `internal/settings/settings.go` |
 | Options de la commande, variables `NOTIUM_BG_…` | `cmd/notium-bg/service.go` |
 | Différences entre Notium BG et Notium BG dev | `cmd/notium-bg/edition.go` |
