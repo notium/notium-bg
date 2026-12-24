@@ -93,8 +93,10 @@ func TestWindowFollowsTheSystemLanguageUnlessChosen(t *testing.T) {
 	}
 }
 
+// Demande de Bertrand du 24/12/2026 : l'anglais par défaut si le système n'est ni
+// en anglais ni en français.
 func TestLanguageOfTheSystem(t *testing.T) {
-	for locale, want := range map[string]Lang{"en": English, "en-US": English, "EN-GB": English, "fr": French, "fr-CA": French, "de-DE": French, "": French} {
+	for locale, want := range map[string]Lang{"en": English, "en-US": English, "EN-GB": English, "fr": French, "fr-CA": French, "de-DE": English, "es": English, "und": English, "": English} {
 		if got := languageOf(locale); got != want {
 			t.Errorf("%q : %q", locale, got)
 		}

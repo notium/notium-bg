@@ -60,12 +60,13 @@ func (l Lang) plural(n int, one, many string) string {
 var systemLanguage = func() Lang { return languageOf(fynelang.SystemLocale().String()) }
 
 // languageOf rend la langue de la fenêtre pour le réglage [locale] du système
-// (« en-US ») : le français pour toute langue sans traduction, comme Notium.
+// (« fr-CA ») : le français s'il est en français, l'anglais pour toute autre
+// langue.
 func languageOf(locale string) Lang {
-	if base, _, _ := strings.Cut(strings.ToLower(locale), "-"); base == "en" {
-		return English
+	if base, _, _ := strings.Cut(strings.ToLower(locale), "-"); base == "fr" {
+		return French
 	}
-	return French
+	return English
 }
 
 // languageFor rend la langue choisie dans les réglages [s], sinon celle du
