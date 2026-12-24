@@ -146,7 +146,7 @@ func TestHomeShowsUnreadableSettings(t *testing.T) {
 
 func TestTranscriptionsAreGroupedByState(t *testing.T) {
 	var got []string
-	for _, e := range entriesOf(Rows([]RepoTasks{{Tasks: sample()}}, paris)) {
+	for _, e := range entriesOf(French, Rows(French, []RepoTasks{{Tasks: sample()}}, paris)) {
 		got = append(got, e.title+e.row.Title)
 	}
 	if s := strings.Join(got, "|"); s != "En cours et à venir (2)|Réunion|Idées|En échec (1)|Note vocale|Terminées (1)|Courses" {
@@ -179,12 +179,12 @@ func TestFailureTitle(t *testing.T) {
 		{"", "envoi : git push : code 1", "Le dernier passage a échoué"},
 		{"maison", "envoi : git push : code 1", "Dépôt « maison » en échec"},
 	} {
-		if got := failureTitle(Failure{Name: c.name, Status: settings.Status{Error: c.err}}); got != c.want {
+		if got := failureTitle(French, Failure{Name: c.name, Status: settings.Status{Error: c.err}}); got != c.want {
 			t.Errorf("%q : %q", c.err, got)
 		}
 	}
 	// Une cause inconnue reste visible sur l'accueil.
-	if got := failureText(Failure{Status: settings.Status{Checked: time.Now(), Error: "envoi : git push : code 1"}}, paris, true); !strings.Contains(got, "git push : code 1") {
+	if got := failureText(French, Failure{Status: settings.Status{Checked: time.Now(), Error: "envoi : git push : code 1"}}, paris, true); !strings.Contains(got, "git push : code 1") {
 		t.Errorf("texte %q", got)
 	}
 }

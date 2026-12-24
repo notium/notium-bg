@@ -21,6 +21,7 @@ var paris, _ = time.LoadLocation("Europe/Paris")
 
 func init() {
 	now = func() time.Time { return time.Date(2026, 12, 19, 15, 0, 0, 0, time.UTC) }
+	systemLanguage = func() Lang { return French } // Quel que soit le poste.
 }
 
 func sample() []tasks.Task {
@@ -39,7 +40,7 @@ func sample() []tasks.Task {
 }
 
 func TestRowsOrderAndText(t *testing.T) {
-	rows := Rows([]RepoTasks{{State: "taches.json", Tasks: sample()}}, paris)
+	rows := Rows(French, []RepoTasks{{State: "taches.json", Tasks: sample()}}, paris)
 	var titles []string
 	for _, r := range rows {
 		titles = append(titles, r.Title)
@@ -63,10 +64,10 @@ func TestRowsOrderAndText(t *testing.T) {
 }
 
 func TestSummary(t *testing.T) {
-	if got := Summary(sample()); got != "1 en cours · 1 en attente · 1 en échec · 1 terminée" {
+	if got := Summary(French, sample()); got != "1 en cours · 1 en attente · 1 en échec · 1 terminée" {
 		t.Errorf("%q", got)
 	}
-	if got := Summary(nil); !strings.HasPrefix(got, "Aucune") {
+	if got := Summary(French, nil); !strings.HasPrefix(got, "Aucune") {
 		t.Errorf("%q", got)
 	}
 }
@@ -214,7 +215,7 @@ func TestFileURL(t *testing.T) {
 // sont dans une seule liste, chacune avec le nom de son dépôt, et la relance
 // ne vise que le bon dépôt même si les deux ont la même tâche.
 func TestRowsNameTheirRepository(t *testing.T) {
-	rows := Rows([]RepoTasks{{Name: "notes", State: "a", Tasks: sample()}, {Name: "travail", State: "b", Tasks: sample()}}, paris)
+	rows := Rows(French, []RepoTasks{{Name: "notes", State: "a", Tasks: sample()}, {Name: "travail", State: "b", Tasks: sample()}}, paris)
 	if len(rows) != 8 || rows[0].Status != tasks.Running || rows[1].Status != tasks.Running {
 		t.Fatalf("lignes %+v", rows)
 	}

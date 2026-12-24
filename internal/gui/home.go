@@ -59,6 +59,7 @@ type Home struct {
 // home choisit ce que montre la page d'accueil. Ce qui empêche de transcrire
 // passe avant l'avancée du travail.
 func (v *View) home() Home {
+	l := v.lang
 	h := Home{}
 	h.Status, h.StatusMood = v.statusLine()
 	ownKey := v.PublicKey != ""
@@ -70,35 +71,37 @@ func (v *View) home() Home {
 	n := len(v.failures)
 	switch {
 	case v.settingsErr != nil:
-		h.Mood, h.Title, h.Text = MoodFailed, "Réglages illisibles", v.settingsErr.Error()
+		h.Mood, h.Title, h.Text = MoodFailed, l.T("Réglages illisibles", "Unreadable settings"), v.settingsErr.Error()
 	case len(v.associated) == 0:
-		h.Mood, h.Title, h.AddRepo = MoodSetup, "Ajoutez le dépôt de vos notes", true
-		h.Text = "Le même que dans Notium. Vos notes vocales seront ensuite transcrites sur cet ordinateur."
+		h.Mood, h.Title, h.AddRepo = MoodSetup, l.T("Ajoutez le dépôt de vos notes", "Add the repository of your notes"), true
+		h.Text = l.T("Le même que dans Notium. Vos notes vocales seront ensuite transcrites sur cet ordinateur.",
+			"The same as in Notium. Your voice notes will then be transcribed on this computer.")
 		if v.leftovers != "" {
 			h.Text = v.leftovers
 		}
 	case !v.running:
-		h.Mood, h.Title, h.Text = MoodStopped, "Le service est arrêté", "Les notes vocales ne sont plus transcrites."
+		h.Mood, h.Title, h.Text = MoodStopped, l.T("Le service est arrêté", "The service is stopped"), l.T("Les notes vocales ne sont plus transcrites.", "Voice notes are no longer transcribed.")
 		if n > 0 {
-			h.Title, h.Details = "Service arrêté après un échec", true
-			h.Text = failureTitle(v.failures[0]) + ". " + h.Text
+			h.Title, h.Details = l.T("Service arrêté après un échec", "Service stopped after a failure"), true
+			h.Text = failureTitle(l, v.failures[0]) + ". " + h.Text
 		}
 		if v.Start != nil {
 			h.Start = true
 		} else {
 			h.Command = "systemctl --user start " + v.Unit
-			h.Text += " Pour le démarrer :"
+			h.Text += l.T(" Pour le démarrer :", " To start it:")
 		}
 	case n == 1:
-		h.Mood, h.Title, h.Text = MoodFailed, failureTitle(v.failures[0]), failureText(v.failures[0], v.loc, ownKey)
+		h.Mood, h.Title, h.Text = MoodFailed, failureTitle(l, v.failures[0]), failureText(l, v.failures[0], v.loc, ownKey)
 		h.SeeKey = ownKey && keyRefused(v.failures[0].Error)
 		h.SeeRepos, h.Details = !h.SeeKey, true
 	case n > 1:
-		h.Mood, h.Title = MoodFailed, fmt.Sprintf("%d dépôts sur %d en échec", n, len(v.associated))
-		h.Text = "Leurs notes vocales ne sont plus transcrites. Le service réessaie à chaque passage."
+		h.Mood, h.Title = MoodFailed, fmt.Sprintf(l.T("%d dépôts sur %d en échec", "%d of %d repositories failed"), n, len(v.associated))
+		h.Text = l.T("Leurs notes vocales ne sont plus transcrites. Le service réessaie à chaque passage.",
+			"Their voice notes are no longer transcribed. The service retries on every run.")
 		h.SeeRepos, h.Details = true, true
 	case v.Err != nil:
-		h.Mood, h.Title, h.Text = MoodFailed, "État des transcriptions illisible", v.Err.Error()
+		h.Mood, h.Title, h.Text = MoodFailed, l.T("État des transcriptions illisible", "Unreadable transcription status"), v.Err.Error()
 	case count[tasks.Running]+count[tasks.Todo] > 0:
 		hero = 0 // [Rows] met en tête ce qui avance.
 		r := v.rows[hero]
@@ -108,18 +111,18 @@ func (v *View) home() Home {
 		}
 	case count[tasks.Waiting] > 0:
 		c := count[tasks.Waiting]
-		h.Mood, h.Title = MoodWaiting, fmt.Sprintf("%d transcription%s en attente", c, plural(c))
-		h.Text = "Le texte est prêt, mais pas encore ajouté à la note."
+		h.Mood, h.Title = MoodWaiting, fmt.Sprintf(l.T("%d %s en attente", "%d %s waiting"), c, l.plural(c, "transcription", "transcriptions"))
+		h.Text = l.T("Le texte est prêt, mais pas encore ajouté à la note.", "The text is ready, but not yet added to the note.")
 	case count[tasks.Failed] > 0:
 		c := count[tasks.Failed]
-		h.Mood, h.Title = MoodFailed, fmt.Sprintf("%d transcription%s en échec", c, plural(c))
-		h.Text = "« Réessayer » demande un nouvel essai au service."
+		h.Mood, h.Title = MoodFailed, fmt.Sprintf(l.T("%d %s en échec", "%d %s failed"), c, l.plural(c, "transcription", "transcriptions"))
+		h.Text = l.T("« Réessayer » demande un nouvel essai au service.", "“Retry” asks the service for a new attempt.")
 	case v.unsynced:
-		h.Mood, h.Title, h.Text = MoodWaiting, "En attente du service", "Il va récupérer vos notes et chercher les notes vocales."
+		h.Mood, h.Title, h.Text = MoodWaiting, l.T("En attente du service", "Waiting for the service"), l.T("Il va récupérer vos notes et chercher les notes vocales.", "It will fetch your notes and look for voice notes.")
 	default:
-		h.Mood, h.Title, h.Text = MoodDone, "Tout est transcrit", "Les nouvelles notes vocales apparaîtront ici."
+		h.Mood, h.Title, h.Text = MoodDone, l.T("Tout est transcrit", "Everything is transcribed"), l.T("Les nouvelles notes vocales apparaîtront ici.", "New voice notes will appear here.")
 		if len(v.rows) == 0 {
-			h.Title, h.Text = "Aucune note vocale", "Les notes vocales enregistrées avec Notium apparaîtront ici."
+			h.Title, h.Text = l.T("Aucune note vocale", "No voice notes"), l.T("Les notes vocales enregistrées avec Notium apparaîtront ici.", "Voice notes recorded with Notium will appear here.")
 		}
 	}
 	v.fillHomeRows(&h, hero, count)
@@ -132,6 +135,7 @@ func (v *View) fillHomeRows(h *Home, hero int, count map[tasks.Status]int) {
 	if len(v.rows) == 0 {
 		return
 	}
+	l := v.lang
 	h.All = true
 	pick := func(states ...tasks.Status) (picked []Row) {
 		for _, s := range states {
@@ -148,40 +152,42 @@ func (v *View) fillHomeRows(h *Home, hero int, count map[tasks.Status]int) {
 	if len(pending) == 0 {
 		h.Rows = done[:min(len(done), homeRows)]
 		if hidden := len(done) - len(h.Rows); hidden > 0 {
-			h.Footer = fmt.Sprintf("Et %d autre%s terminée%s", hidden, plural(hidden), plural(hidden))
+			h.Footer = fmt.Sprintf(l.T("Et %d %s", "And %d %s"), hidden, l.T(l.plural(hidden, "autre terminée", "autres terminées"), "more done"))
 		}
 		return
 	}
 	h.Rows = pending[:min(len(pending), homeRows)]
 	if hidden := len(pending) - len(h.Rows); hidden > 0 {
-		h.Footer = fmt.Sprintf("Et %d autre%s à venir", hidden, plural(hidden))
+		h.Footer = fmt.Sprintf(l.T("Et %d %s à venir", "And %d %s to come"), hidden, l.T(l.plural(hidden, "autre", "autres"), "more"))
 	}
 	if n := count[tasks.Done]; n > 0 {
 		if h.Footer != "" {
 			h.Footer += " · "
 		}
-		h.Footer += fmt.Sprintf("%d terminée%s, la dernière %s", n, plural(n), Ago(done[0].Updated, v.loc))
+		h.Footer += fmt.Sprintf(l.T("%d %s, la dernière %s", "%d %s, the last one %s"), n, l.T(l.plural(n, "terminée", "terminées"), "done"), Ago(l, done[0].Updated, v.loc))
 	}
 }
 
 // statusLine résume l'état du service et des dépôts, en haut de la page.
 func (v *View) statusLine() (string, Mood) {
+	l := v.lang
 	n, all := len(v.failures), len(v.associated)
 	switch {
 	case !v.running:
-		return "Service arrêté", MoodStopped
+		return l.T("Service arrêté", "Service stopped"), MoodStopped
 	case all == 0:
-		return "Aucun dépôt", MoodSetup
+		return l.T("Aucun dépôt", "No repository"), MoodSetup
 	case n > 0 && n < all:
-		return fmt.Sprintf("Service actif, %d dépôt%s sur %d en échec", n, plural(n), all), MoodFailed
+		return fmt.Sprintf(l.T("Service actif, %d %s sur %d en échec", "Service active, %d %s out of %d failed"),
+			n, l.T(l.plural(n, "dépôt", "dépôts"), l.plural(n, "repository", "repositories")), all), MoodFailed
 	case n > 0:
-		return "Service en échec : les notes vocales ne sont plus transcrites", MoodFailed
+		return l.T("Service en échec : notes vocales non transcrites", "Service failing: voice notes are no longer transcribed"), MoodFailed
 	case v.unsynced:
-		return "Service actif", MoodDone
+		return l.T("Service actif", "Service active"), MoodDone
 	case all == 1:
-		return "Service actif, dépôt synchronisé " + Ago(v.synced, v.loc), MoodDone
+		return l.T("Service actif, dépôt synchronisé ", "Service active, repository synced ") + Ago(l, v.synced, v.loc), MoodDone
 	}
-	return fmt.Sprintf("Service actif, %d dépôts synchronisés %s", all, Ago(v.synced, v.loc)), MoodDone
+	return fmt.Sprintf(l.T("Service actif, %d dépôts synchronisés %s", "Service active, %d repositories synced %s"), all, Ago(l, v.synced, v.loc)), MoodDone
 }
 
 // importance est la couleur d'une situation.
@@ -211,10 +217,12 @@ type homePage struct {
 	footer                            *widget.Label
 	all                               *widget.Hyperlink
 	footerBox                         *fyne.Container
+	menu                              *fyne.Container // Dépôts, Réglages, Journal
 	content                           fyne.CanvasObject
 }
 
 func (v *View) newHomePage() {
+	l := v.lang
 	p := &homePage{dot: newDot(), status: widget.NewLabel(""), ring: newRing()}
 	p.status.Truncation = fyne.TextTruncateEllipsis
 	p.title = widget.NewLabelWithStyle("", fyne.TextAlignCenter, fyne.TextStyle{Bold: true})
@@ -226,14 +234,17 @@ func (v *View) newHomePage() {
 	p.command.Selectable = true
 	p.commandBox = container.NewCenter(newCard(p.command))
 
-	p.start = widget.NewButtonWithIcon("Démarrer", theme.MediaPlayIcon(), v.startInBackground)
-	p.add = widget.NewButtonWithIcon("Ajouter un dépôt…", theme.ContentAddIcon(), v.askRepo)
-	p.repos = widget.NewButton("Voir les dépôts", func() { v.show(pageRepos) })
-	p.key = widget.NewButton("Voir la clé SSH", func() { v.show(pageSettings) })
+	p.start = widget.NewButtonWithIcon(l.T("Démarrer", "Start"), theme.MediaPlayIcon(), v.startInBackground)
+	p.add = widget.NewButtonWithIcon(l.T("Ajouter un dépôt…", "Add a repository…"), theme.ContentAddIcon(), v.askRepo)
+	p.repos = widget.NewButton(l.T("Voir les dépôts", "View repositories"), func() { v.show(pageRepos) })
+	p.key = widget.NewButton(l.T("Voir la clé SSH", "View SSH key"), func() { v.show(pageSettings) })
 	for _, b := range []*widget.Button{p.start, p.add, p.repos, p.key} {
 		b.Importance = widget.HighImportance
 	}
-	p.details = widget.NewButton("Détails", v.showDetails)
+	p.details = widget.NewButton(l.T("Détails", "Details"), v.showDetails)
+	if v.starting {
+		p.start.Disable()
+	}
 	p.buttons = container.NewCenter(container.NewHBox(p.start, p.add, p.repos, p.key, p.details))
 
 	list := container.New(&columnLayout{})
@@ -245,7 +256,7 @@ func (v *View) newHomePage() {
 	p.footer = widget.NewLabel("")
 	p.footer.Importance = widget.LowImportance
 	p.footer.Truncation = fyne.TextTruncateEllipsis
-	p.all = widget.NewHyperlink("Tout voir", nil)
+	p.all = widget.NewHyperlink(l.T("Tout voir", "View all"), nil)
 	p.all.OnTapped = func() { v.show(pageTasks) }
 	p.footerBox = container.NewBorder(nil, nil, nil, p.all, p.footer)
 
@@ -253,16 +264,16 @@ func (v *View) newHomePage() {
 		newGap(12), container.NewCenter(p.ring), newGap(6),
 		container.New(&columnLayout{spacing: -8}, p.title, p.text), p.commandBox, p.buttons, newGap(14), p.card, p.footerBox)
 
-	flat := func(text string, tapped func()) *widget.Button {
-		b := widget.NewButton(text, tapped)
+	flat := func(text string, icon fyne.Resource, tapped func()) *widget.Button {
+		b := widget.NewButtonWithIcon(text, icon, tapped)
 		b.Importance = widget.LowImportance
 		return b
 	}
-	links := container.NewHBox(
-		flat("Dépôts", func() { v.show(pageRepos) }),
-		flat("Réglages", func() { v.show(pageSettings) }),
-		flat("Journal", func() { _ = v.app.OpenURL(fileURL(v.paths.Journal)) }))
-	top := container.NewPadded(container.NewBorder(nil, nil, dotBox(p.dot), links, p.status))
+	p.menu = container.NewHBox(
+		flat(l.T("Dépôts", "Repositories"), theme.StorageIcon(), func() { v.show(pageRepos) }),
+		flat(l.T("Réglages", "Settings"), theme.SettingsIcon(), func() { v.show(pageSettings) }),
+		flat(l.T("Journal", "Log"), theme.DocumentIcon(), func() { _ = v.app.OpenURL(fileURL(v.paths.Journal)) }))
+	top := container.NewPadded(container.NewBorder(nil, nil, dotBox(p.dot), p.menu, p.status))
 	p.content = container.NewBorder(top, nil, nil, nil, container.NewVScroll(p.column))
 	v.homePage = p
 }
@@ -277,7 +288,7 @@ func (v *View) refreshHome() {
 	p.shown = h
 	p.status.SetText(h.Status)
 	setDot(p.dot, h.StatusMood.importance())
-	p.ring.set(h.Mood, h.Progress)
+	p.ring.set(v.lang, h.Mood, h.Progress)
 	p.title.SetText(h.Title)
 	p.text.SetText(h.Text)
 	p.command.SetText(h.Command)
@@ -317,7 +328,7 @@ func (v *View) showDetails() {
 	text := widget.NewLabel(v.Alert())
 	text.Wrapping = fyne.TextWrapWord
 	text.Selectable = true
-	d := dialog.NewCustom("Détails de l'échec", "Fermer", container.NewVScroll(text), v.Window)
+	d := dialog.NewCustom(v.lang.T("Détails de l'échec", "Failure details"), v.lang.T("Fermer", "Close"), container.NewVScroll(text), v.Window)
 	d.Resize(fyne.NewSize(600, 380))
 	d.Show()
 }
@@ -339,7 +350,7 @@ func (v *View) newHomeRow(separated bool) *homeRow {
 		title:    widget.NewLabelWithStyle("", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		brief:    widget.NewLabelWithStyle("", fyne.TextAlignTrailing, fyne.TextStyle{}),
 		progress: widget.NewProgressBar(),
-		retry:    widget.NewButton("Réessayer", nil),
+		retry:    widget.NewButton(v.lang.T("Réessayer", "Retry"), nil),
 	}
 	r.title.Truncation = fyne.TextTruncateEllipsis
 	r.brief.Truncation = fyne.TextTruncateEllipsis
@@ -417,7 +428,7 @@ func (r *ring) CreateRenderer() fyne.WidgetRenderer {
 		container.NewCenter(r.percent), container.NewCenter(container.NewGridWrap(fyne.NewSquareSize(72), r.icon)))))
 }
 
-func (r *ring) set(m Mood, progress float64) {
+func (r *ring) set(l Lang, m Mood, progress float64) {
 	accent := importanceColor(m.importance())
 	r.track.FillColor = accent
 	r.arc.Hide()
@@ -429,7 +440,7 @@ func (r *ring) set(m Mood, progress float64) {
 		r.arc.FillColor = accent
 		r.arc.EndAngle = float32(360 * progress)
 		setVisible(r.arc, progress > 0)
-		r.percent.Text = fmt.Sprintf("%d %%", int(math.Floor(100*progress)))
+		r.percent.Text = fmt.Sprintf(l.T("%d %%", "%d%%"), int(math.Floor(100*progress)))
 		r.percent.Show()
 		r.icon.Hide()
 	case MoodDone:

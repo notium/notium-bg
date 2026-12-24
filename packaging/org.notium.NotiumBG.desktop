@@ -2,6 +2,7 @@
 Type=Application
 Name=Notium BG
 Comment=Suivi de la transcription des notes vocales de Notium
+Comment[en]=Follow the transcription of Notium voice notes
 Exec=notium-bg fenetre
 Icon=org.notium.NotiumBG
 Terminal=false
