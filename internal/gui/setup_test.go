@@ -691,6 +691,55 @@ func TestExpiredAndRefusedCodes(t *testing.T) {
 	v.wait(stepCode)
 }
 
+// Bug signalé le 24/12/2026 : le code de GitHub ne pouvait pas être sélectionné
+// à la souris, seul le bouton le copiait.
+func TestBug20261224GitHubCodeCanBeSelected(t *testing.T) {
+	v := setupView(t, &fakeGitHub{login: "camille", answers: make([]github.Answer, 100)}) // accord en attente
+	v.startSetup()
+	v.askCode()
+	v.wait(stepCode)
+
+	var code *widget.Label
+	for _, o := range test.LaidOutObjects(v.setupPage) {
+		if l, ok := o.(*widget.Label); ok && l.Text == v.setup.code.User {
+			code = l
+		}
+	}
+	if code == nil {
+		t.Fatal("le code n'est pas un texte à sélectionner")
+	}
+	// De gauche à droite, sur toute la largeur du code.
+	start, size := fyne.CurrentApp().Driver().AbsolutePositionForObject(code), code.Size()
+	test.Drag(v.window.Canvas(), start.AddXY(size.Width-1, size.Height/2), size.Width-2, 0)
+	// LaidOutObjects refait les objets internes du label : la sélection se lit
+	// donc sur l'objet affiché, qui a le focus.
+	selected := func() string {
+		s, ok := v.window.Canvas().Focused().(interface{ SelectedText() string })
+		if !ok {
+			return ""
+		}
+		return s.SelectedText()
+	}
+	if got := selected(); got != v.setup.code.User {
+		t.Fatalf("sélection à la souris : %q, attendu %q", got, v.setup.code.User)
+	}
+
+	// La sélection reste pendant l'attente de l'accord sur GitHub.
+	page := v.setupPage.Objects[0]
+	for range 3 {
+		(<-v.after)()
+	}
+	v.Refresh()
+	if v.setupPage.Objects[0] != page || selected() != v.setup.code.User {
+		t.Error("la sélection a disparu pendant l'attente")
+	}
+
+	v.window.Canvas().Focused().(fyne.Shortcutable).TypedShortcut(&fyne.ShortcutCopy{})
+	if got := v.app.Clipboard().Content(); got != v.setup.code.User {
+		t.Errorf("Ctrl+C a copié %q", got)
+	}
+}
+
 // Un accès SSH bloqué laisse réessayer sans redemander l'accord de GitHub, et
 // abandonner supprime la clé du poste.
 func TestBlockedSSHCanBeRetried(t *testing.T) {

@@ -200,14 +200,12 @@ func (v *View) serviceStep() []fyne.CanvasObject {
 
 func (v *View) codeStep() []fyne.CanvasObject {
 	s, l := v.setup, v.lang
-	code := canvas.NewText(s.code.User, theme.Color(theme.ColorNameForeground))
-	code.TextSize = 36
-	code.TextStyle = fyne.TextStyle{Bold: true, Monospace: true}
+	code := codeLabel(s.code.User)
 	list := []fyne.CanvasObject{heading(l.T("Saisissez ce code sur la page de GitHub, puis acceptez", "Enter this code on the GitHub page, then accept"), fyne.TextAlignCenter)}
 	if s.renewed {
 		list = append(list, paragraph(l.T("Le code a expiré, en voici un nouveau.", "The code has expired, here is a new one."), fyne.TextAlignCenter))
 	}
-	list = append(list, container.NewCenter(newCard(container.NewPadded(code))), newGap(4),
+	list = append(list, container.NewCenter(newCard(code)), newGap(4),
 		centered(primary(l.T("Copier le code et ouvrir GitHub", "Copy the code and open GitHub"), linkResource(), func() {
 			v.app.Clipboard().SetContent(s.code.User)
 			v.open(s.code.Page)
@@ -216,6 +214,18 @@ func (v *View) codeStep() []fyne.CanvasObject {
 		quiet(l.T("En attente de votre accord sur GitHub…", "Waiting for your approval on GitHub…"), fyne.TextAlignCenter),
 		smallText(l.T("GitHub affichera le nom « Notium ». Notium BG oublie l'accès à votre compte dès que vos notes sont reliées.",
 			"GitHub will show the name “Notium”. Notium BG forgets the access to your account as soon as your notes are linked."), fyne.TextAlignCenter))
+}
+
+// codeLabel est le code en grand, à sélectionner et à copier comme un texte.
+func codeLabel(code string) *widget.Label {
+	c := widget.NewLabelWithStyle(code, fyne.TextAlignCenter, fyne.TextStyle{Bold: true, Monospace: true})
+	c.SizeName, c.Selectable = sizeNameCode, true
+	// Fyne ne donne la taille du texte à la sélection qu'à un rafraîchissement
+	// qui suit le premier calcul : sans lui, le surlignage est trop petit et
+	// décalé.
+	c.MinSize()
+	c.Refresh()
+	return c
 }
 
 func smallText(text string, align fyne.TextAlign) *widget.Label {
