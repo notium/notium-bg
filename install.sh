@@ -48,7 +48,7 @@ script garde son propre clone dans ~/.local/share/notium-bg/source et y prend
 la dernière version publiée. Relancer la même commande met à jour.
 
 Options :
-  --version V        version à installer (v1.1.0, main…) ; par défaut la
+  --version V        version à installer (v2.0.0, main…) ; par défaut la
                      dernière version publiée
   --source DOSSIER   installe ce clone du dépôt tel quel
   --gpu | --cpu      avec ou sans la carte graphique (Vulkan) ; par défaut,
