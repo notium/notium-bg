@@ -4,7 +4,8 @@
 # - Pull request et main : l'installateur reste 14 jours dans les fichiers de
 #   l'exécution (« Artifacts »).
 # - Publication d'une version vX.Y.Z par Bertrand : l'installateur est ajouté à
-#   la release, environ une demi-heure après.
+#   la release, environ une demi-heure après, puis la version est annoncée aux
+#   fenêtres installées.
 name: Windows
 
 on:
@@ -152,3 +153,49 @@ jobs:
         run: |
           for f in *-setup.exe; do sha256sum "$f" > "$f.sha256"; done
           gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" *-setup.exe *-setup.exe.sha256
+
+  # Annonce la version aux applications installées : écrit son numéro dans le
+  # dépôt du site (tool/announce.py de notium-web), une fois tous les fichiers
+  # de la release en ligne. Rien pour une « pre-release ». Peut être relancé
+  # sans danger. La clé d'accès est décrite dans le README de notium-web.
+  annoncer:
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    needs: [construire, publier]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.construire.outputs.version }}
+    steps:
+      - name: Vérifier les fichiers de la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          for file in "notium-bg-$VERSION-linux-amd64.tar.gz" \
+            "notium-bg-$VERSION-linux-amd64-vulkan.tar.gz" \
+            "SHA256SUMS" \
+            "notium-bg-$VERSION-windows-setup.exe"; do
+            if ! grep -Fxq -- "$file" <<< "$assets"; then
+              echo "::error::$file manque dans la release : la version n'est pas annoncée."
+              exit 1
+            fi
+          done
+      - name: Annoncer sur notium.org
+        env:
+          ANNOUNCE_KEY: ${{ secrets.ANNOUNCE_KEY }}
+        run: |
+          if [ -z "$ANNOUNCE_KEY" ]; then
+            echo "::error::Le secret ANNOUNCE_KEY manque : voir le README de notium-web."
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "$ANNOUNCE_KEY" > "$RUNNER_TEMP/key"
+          trap 'rm -f "$RUNNER_TEMP/key"' EXIT
+          # Clé publique de GitHub, donnée par https://api.github.com/meta.
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$RUNNER_TEMP/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
+          git clone git@github.com:notium/notium-web.git site
+          git -C site config user.name Notium
+          git -C site config user.email notium@notium.org
+          python3 site/tool/announce.py notium-bg "$VERSION"

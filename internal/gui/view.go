@@ -17,6 +17,7 @@ import (
 	"github.com/notium/notium-bg/internal/instance"
 	"github.com/notium/notium-bg/internal/repos"
 	"github.com/notium/notium-bg/internal/tasks"
+	"github.com/notium/notium-bg/internal/updates"
 )
 
 // Paths sont les fichiers lus par l'interface.
@@ -44,6 +45,9 @@ type View struct {
 	// compte qui héberge les notes ; vide, il utilise celles de
 	// l'utilisateur.
 	PublicKey string
+	// Installed est la version installée (« 1.2.0 ») ; vide, la fenêtre ne
+	// cherche pas de nouvelle version.
+	Installed string
 
 	// lang est la langue de la fenêtre, system celle du système à l'ouverture.
 	lang, system Lang
@@ -65,11 +69,16 @@ type View struct {
 	entries []entry
 	repos   *repoPanel
 	calm    *calmPanel
+	update  *updatePanel
 	// language est le choix de la langue, dans les réglages.
 	language *widget.Select
 	// checking dit que l'accès à un dépôt est en cours de vérification, starting
 	// que le service démarre : un changement de langue ne l'oublie pas.
 	checking, starting bool
+	// updates est le résultat des vérifications de version, lu une fois ;
+	// updating dit qu'une vérification est en cours.
+	updates  *updates.State
+	updating bool
 	// associated sont les dépôts des réglages, running l'état du service, au
 	// dernier rafraîchissement.
 	associated []string
@@ -87,6 +96,8 @@ type View struct {
 	settingsErr error
 	// check vérifie l'accès à un dépôt ; remplacée dans les tests.
 	check func(ctx context.Context, url string) error
+	// latest lit le numéro de la dernière version ; remplacée dans les tests.
+	latest func(ctx context.Context) (updates.Version, error)
 	// do lance une fonction dans le fil de l'interface ; remplacée dans les
 	// tests, où [fyne.Do] la lance dans la goroutine qui l'appelle.
 	do func(func())
@@ -106,6 +117,7 @@ func New(app fyne.App, paths Paths) *View {
 	app.Settings().SetTheme(Theme())
 	v := &View{Name: "Notium BG", Unit: "notium-bg", app: app, paths: paths, loc: time.Local, check: gitrepo.Check, do: fyne.Do}
 	v.confirmCalm = v.askCalm
+	v.latest = func(ctx context.Context) (updates.Version, error) { return updates.Latest(ctx, updates.URL) }
 	v.system = systemLanguage()
 	v.setLanguage(v.system)
 	return v
@@ -116,6 +128,7 @@ func (v *View) build() {
 	v.newRepoPanel()
 	v.newCalmPanel()
 	v.newLanguageChoice()
+	v.newUpdatePanel()
 	v.newHomePage()
 	v.newTaskList()
 	if v.root != nil {
