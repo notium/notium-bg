@@ -3,12 +3,14 @@ package gui
 import (
 	"context"
 	"fmt"
+	"image/color"
 	"net/url"
 	"path/filepath"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/notium/notium-bg/internal/settings"
@@ -21,7 +23,9 @@ const releasesPage = "https://github.com/notium/notium-bg/releases/latest"
 
 // updatePanel annonce les nouvelles versions, en bas de la page d'accueil.
 type updatePanel struct {
-	notice *widget.Button
+	// notice est un lien plutôt qu'un bouton, dont Fyne met toujours le texte
+	// en gras.
+	notice *widget.Hyperlink
 	choice *widget.Check
 	// page est ouverte par notice.
 	page string
@@ -29,17 +33,32 @@ type updatePanel struct {
 
 func (v *View) newUpdatePanel() {
 	p := &updatePanel{}
-	p.notice = widget.NewButton("", func() {
+	p.notice = widget.NewHyperlink("", nil)
+	p.notice.OnTapped = func() {
 		if page, err := url.Parse(p.page); err == nil {
 			_ = v.app.OpenURL(page)
 		}
-	})
-	p.notice.Importance = widget.LowImportance
+	}
 	p.notice.Hide()
 	p.choice = widget.NewCheck(v.lang.T("Activé", "On"), nil)
 	p.choice.Checked = true
 	p.choice.OnChanged = v.chooseUpdates
 	v.update = p
+}
+
+// noticeContent est l'annonce, centrée et de la couleur du texte courant.
+func (v *View) noticeContent() fyne.CanvasObject {
+	return container.NewCenter(container.NewThemeOverride(v.update.notice, plainLinks{Theme()}))
+}
+
+// plainLinks est le thème de la fenêtre, avec les liens de la couleur du texte.
+type plainLinks struct{ fyne.Theme }
+
+func (p plainLinks) Color(name fyne.ThemeColorName, variant fyne.ThemeVariant) color.Color {
+	if name == theme.ColorNameHyperlink {
+		name = theme.ColorNameForeground
+	}
+	return p.Theme.Color(name, variant)
 }
 
 func (v *View) updateContent() fyne.CanvasObject {

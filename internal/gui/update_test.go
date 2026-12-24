@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/theme"
 
 	"github.com/notium/notium-bg/internal/settings"
 	"github.com/notium/notium-bg/internal/updates"
@@ -98,6 +99,19 @@ func TestCABG10NewVersionIsAnnounced(t *testing.T) {
 	setNow(t, now().Add(24*time.Hour))
 	if reads := check(); reads != 2 {
 		t.Errorf("le lendemain : %d requêtes", reads)
+	}
+}
+
+// Demande de Bertrand du 24/12/2026 : l'annonce est en blanc, sans gras.
+func TestNoticeIsPlainText(t *testing.T) {
+	v, _, check := updateView(t, "1.1.0", found("1.2.0"))
+	check()
+	if v.update.notice.TextStyle.Bold {
+		t.Error("annonce en gras")
+	}
+	links := plainLinks{Theme()}
+	if links.Color(theme.ColorNameHyperlink, theme.VariantDark) != links.Color(theme.ColorNameForeground, theme.VariantDark) {
+		t.Error("annonce d'une autre couleur que le texte")
 	}
 }
 
