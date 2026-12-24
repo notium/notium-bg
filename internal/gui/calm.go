@@ -26,7 +26,7 @@ func (v *View) newCalmPanel() {
 	p := &calmPanel{}
 	var labels []string
 	for _, d := range settings.CalmChoices {
-		labels = append(labels, calmLabel(d))
+		labels = append(labels, calmLabel(v.lang, d))
 	}
 	p.choice = widget.NewSelect(labels, v.chooseCalm)
 	v.calm = p
@@ -34,22 +34,28 @@ func (v *View) newCalmPanel() {
 
 func (v *View) calmContent() fyne.CanvasObject {
 	p := v.calm
-	// Une liste déroulante ne réserve pas la place de son choix le plus long.
-	size := p.choice.MinSize()
-	for _, label := range p.choice.Options {
-		size.Width = max(size.Width, widget.NewButtonWithIcon(label, theme.MenuDropDownIcon(), nil).MinSize().Width+theme.Padding())
-	}
-	choice := container.NewGridWrap(size, p.choice)
-	return newSetting("Délai avant de transcrire",
-		"Une note vocale n'est écrite dans sa note que si celle-ci n'a pas été modifiée depuis ce délai.", choice)
+	return newSetting(v.lang.T("Délai avant de transcrire", "Delay before transcribing"),
+		v.lang.T("Une note vocale n'est écrite dans sa note que si celle-ci n'a pas été modifiée depuis ce délai.",
+			"A voice note is written into its note only if the note has not changed for this long."),
+		container.NewGridWrap(selectSize(p.choice), p.choice))
 }
 
-func calmLabel(d time.Duration) string {
+// selectSize est la taille d'une liste déroulante, qui ne réserve pas
+// elle-même la place de son choix le plus long.
+func selectSize(s *widget.Select) fyne.Size {
+	size := s.MinSize()
+	for _, label := range s.Options {
+		size.Width = max(size.Width, widget.NewButtonWithIcon(label, theme.MenuDropDownIcon(), nil).MinSize().Width+theme.Padding())
+	}
+	return size
+}
+
+func calmLabel(l Lang, d time.Duration) string {
 	switch d {
 	case time.Minute:
 		return "1 minute"
 	case settings.DefaultCalm:
-		return fmt.Sprintf("%d minutes (par défaut)", int(d.Minutes()))
+		return fmt.Sprintf(l.T("%d minutes (par défaut)", "%d minutes (default)"), int(d.Minutes()))
 	}
 	return fmt.Sprintf("%d minutes", int(d.Minutes()))
 }
@@ -59,12 +65,12 @@ func (v *View) refreshCalm(s settings.Settings) {
 	p := v.calm
 	p.saved = s.Calm()
 	if !p.asking {
-		p.show(p.saved)
+		p.show(v.lang, p.saved)
 	}
 }
 
-func (p *calmPanel) show(d time.Duration) {
-	if label := calmLabel(d); p.choice.Selected != label {
+func (p *calmPanel) show(l Lang, d time.Duration) {
+	if label := calmLabel(l, d); p.choice.Selected != label {
 		p.choice.SetSelected(label)
 	}
 }
@@ -74,7 +80,7 @@ func (p *calmPanel) show(d time.Duration) {
 func (v *View) chooseCalm(label string) {
 	p := v.calm
 	for _, d := range settings.CalmChoices {
-		if calmLabel(d) != label || d == p.saved {
+		if calmLabel(v.lang, d) != label || d == p.saved {
 			continue
 		}
 		if d > time.Minute {
@@ -82,7 +88,7 @@ func (v *View) chooseCalm(label string) {
 			return
 		}
 		if v.Window == nil {
-			p.show(p.saved)
+			p.show(v.lang, p.saved)
 			return
 		}
 		p.asking = true
@@ -91,7 +97,7 @@ func (v *View) chooseCalm(label string) {
 			if ok {
 				v.saveCalm(d)
 			} else {
-				p.show(p.saved)
+				p.show(v.lang, p.saved)
 			}
 		})
 		return
@@ -108,7 +114,7 @@ func (v *View) saveCalm(d time.Duration) {
 		err = settings.Write(v.paths.Settings, s)
 	}
 	if err != nil {
-		p.show(p.saved)
+		p.show(v.lang, p.saved)
 		if v.Window != nil {
 			dialog.ShowError(err, v.Window)
 		}
@@ -119,10 +125,13 @@ func (v *View) saveCalm(d time.Duration) {
 
 // askCalm demande de confirmer le délai d'une minute.
 func (v *View) askCalm(done func(ok bool)) {
-	text := widget.NewLabel("Avec un délai aussi court, " + v.Name + " peut écrire dans une note que vous êtes encore en train de modifier sur un autre appareil. " +
-		"Le risque de conflit entre les deux versions de la note augmente.\n\nUtiliser quand même 1 minute ?")
+	l := v.lang
+	text := widget.NewLabel(fmt.Sprintf(l.T("Avec un délai aussi court, %s peut écrire dans une note que vous êtes encore en train de modifier sur un autre appareil. "+
+		"Le risque de conflit entre les deux versions de la note augmente.\n\nUtiliser quand même 1 minute ?",
+		"With such a short delay, %s may write into a note you are still editing on another device. "+
+			"The risk of a conflict between the two versions of the note increases.\n\nUse 1 minute anyway?"), v.Name))
 	text.Wrapping = fyne.TextWrapWord
-	d := dialog.NewCustomConfirm("Risque accru de conflit", "Utiliser 1 minute", "Annuler", text, done, v.Window)
+	d := dialog.NewCustomConfirm(l.T("Risque accru de conflit", "Higher risk of conflict"), l.T("Utiliser 1 minute", "Use 1 minute"), l.T("Annuler", "Cancel"), text, done, v.Window)
 	d.Resize(fyne.NewSize(480, 260))
 	d.Show()
 }

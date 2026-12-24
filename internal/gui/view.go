@@ -45,12 +45,16 @@ type View struct {
 	// l'utilisateur.
 	PublicKey string
 
+	// lang est la langue de la fenêtre, system celle du système à l'ouverture.
+	lang, system Lang
+
 	app   fyne.App
 	paths Paths
 	loc   *time.Location
 	// homePage est la page d'accueil, les autres pages s'ouvrent par-dessus.
 	homePage *homePage
 	pages    map[pageName]fyne.CanvasObject
+	root     *fyne.Container // pages empilées, une seule visible
 	page     pageName
 	summary  *widget.Label
 	list     *widget.List
@@ -61,6 +65,11 @@ type View struct {
 	entries []entry
 	repos   *repoPanel
 	calm    *calmPanel
+	// language est le choix de la langue, dans les réglages.
+	language *widget.Select
+	// checking dit que l'accès à un dépôt est en cours de vérification, starting
+	// que le service démarre : un changement de langue ne l'oublie pas.
+	checking, starting bool
 	// associated sont les dépôts des réglages, running l'état du service, au
 	// dernier rafraîchissement.
 	associated []string
@@ -91,32 +100,49 @@ type View struct {
 }
 
 // New prépare la vue ; [Refresh] la remplit. L'application passe en thème
-// sombre.
+// sombre, et la fenêtre dans la langue du système jusqu'à la lecture des
+// réglages.
 func New(app fyne.App, paths Paths) *View {
 	app.Settings().SetTheme(Theme())
 	v := &View{Name: "Notium BG", Unit: "notium-bg", app: app, paths: paths, loc: time.Local, check: gitrepo.Check, do: fyne.Do}
+	v.confirmCalm = v.askCalm
+	v.system = systemLanguage()
+	v.setLanguage(v.system)
+	return v
+}
+
+// build construit les pages dans la langue [View.lang] ; [Refresh] les remplit.
+func (v *View) build() {
 	v.newRepoPanel()
 	v.newCalmPanel()
-	v.confirmCalm = v.askCalm
+	v.newLanguageChoice()
 	v.newHomePage()
 	v.newTaskList()
-	return v
+	if v.root != nil {
+		v.fillRoot()
+	}
 }
 
 // Content rend le contenu de la fenêtre, ouvert sur la page d'accueil.
 func (v *View) Content() fyne.CanvasObject {
+	v.root = container.NewStack()
+	v.page = pageHome
+	v.fillRoot()
+	return v.root
+}
+
+func (v *View) fillRoot() {
 	v.pages = map[pageName]fyne.CanvasObject{
 		pageHome:     v.homePage.content,
 		pageTasks:    v.tasksContent(),
 		pageRepos:    v.reposContent(),
 		pageSettings: v.settingsContent(),
 	}
-	stack := container.NewStack()
+	v.root.Objects = nil
 	for _, name := range []pageName{pageHome, pageTasks, pageRepos, pageSettings} {
-		stack.Add(v.pages[name])
+		v.root.Add(v.pages[name])
 	}
-	v.show(pageHome)
-	return stack
+	v.show(v.page)
 }
 
 // fileURL rend l'adresse file:// de [path], avec trois barres sous Windows
@@ -130,13 +156,15 @@ func fileURL(path string) *url.URL {
 }
 
 func (v *View) startInBackground() {
+	v.starting = true
 	v.homePage.start.Disable()
 	go func() {
 		err := v.Start()
 		v.do(func() {
+			v.starting = false
 			v.homePage.start.Enable()
 			if err != nil && v.Window != nil {
-				dialog.ShowError(errors.New("Démarrage du service impossible : "+err.Error()), v.Window)
+				dialog.ShowError(errors.New(v.lang.T("Démarrage du service impossible : ", "Could not start the service: ")+v.lang.service(err.Error())), v.Window)
 			}
 			v.Refresh()
 		})
@@ -149,14 +177,14 @@ func (v *View) Refresh() {
 	v.refreshRepos()
 	lists, err := v.readTasks()
 	v.Err = err
-	v.rows = Rows(lists, v.loc)
+	v.rows = Rows(v.lang, lists, v.loc)
 	var all []tasks.Task
 	for _, l := range lists {
 		all = append(all, l.Tasks...)
 	}
-	summary := Summary(all)
+	summary := Summary(v.lang, all)
 	if err != nil {
-		summary = "État des tâches illisible : " + err.Error()
+		summary = v.lang.T("État des tâches illisible : ", "Unreadable task status: ") + err.Error()
 	}
 	v.summary.SetText(summary)
 	v.refreshList()
@@ -168,7 +196,7 @@ func (v *View) Alert() string {
 	if len(v.failures) == 0 {
 		return ""
 	}
-	return AlertText(v.failures, v.loc, v.PublicKey != "")
+	return AlertText(v.lang, v.failures, v.loc, v.PublicKey != "")
 }
 
 // readTasks lit les tâches des dépôts associés. Un état illisible n'empêche
@@ -190,13 +218,6 @@ func (v *View) readTasks() ([]RepoTasks, error) {
 	return lists, failed
 }
 
-func plural(n int) string {
-	if n > 1 {
-		return "s"
-	}
-	return ""
-}
-
 // Rows rend les lignes affichées.
 func (v *View) Rows() []Row { return v.rows }
 
@@ -204,15 +225,15 @@ func (v *View) Rows() []Row { return v.rows }
 func (v *View) Retry(r Row) {
 	if err := tasks.RequestRetry(r.TaskFile, r.ID); err != nil {
 		if v.Window != nil {
-			dialog.ShowError(errors.New("Relance impossible : "+err.Error()), v.Window)
+			dialog.ShowError(errors.New(v.lang.T("Relance impossible : ", "Could not retry: ")+v.lang.service(err.Error())), v.Window)
 		}
 		return
 	}
 	for i := range v.rows {
 		if v.rows[i].ID == r.ID && v.rows[i].TaskFile == r.TaskFile {
 			v.rows[i].CanRetry = false
-			v.rows[i].State = "Relance demandée : nouvel essai au prochain passage du service"
-			v.rows[i].Brief = "Relance demandée"
+			v.rows[i].State = v.lang.T("Relance demandée : nouvel essai au prochain passage du service", "Retry requested: new attempt on the next run of the service")
+			v.rows[i].Brief = v.lang.T("Relance demandée", "Retry requested")
 		}
 	}
 	v.refreshList()

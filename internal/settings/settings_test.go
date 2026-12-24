@@ -96,3 +96,21 @@ func TestCABG4Calm(t *testing.T) {
 		}
 	}
 }
+
+// Demande de Bertrand du 24/12/2026 : la langue choisie est gardée, et rien
+// n'est écrit tant qu'aucune ne l'est.
+func TestLanguageIsKept(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "reglages.json")
+	if err := Write(path, Settings{}); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(path); strings.Contains(string(data), "language") {
+		t.Errorf("langue écrite sans choix : %s", data)
+	}
+	if err := Write(path, Settings{Language: English}); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := Read(path); err != nil || s.Language != English {
+		t.Errorf("%+v, %v", s, err)
+	}
+}

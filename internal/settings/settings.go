@@ -2,7 +2,7 @@
 // service :
 //
 //   - les réglages (les dépôts des notes associés, le délai sans
-//     modification), écrits par la fenêtre et lus par le service à chaque
+//     modification, la langue de la fenêtre), écrits par la fenêtre et lus par le service à chaque
 //     passage : c'est le seul endroit où les dépôts sont enregistrés ;
 //   - l'état du service pour chaque dépôt (dernière synchronisation, erreur
 //     d'accès), écrit par le service et lu par la fenêtre.
@@ -33,7 +33,16 @@ type Settings struct {
 	// dans une note : l'une des valeurs de [CalmChoices]. Se lit par
 	// [Settings.Calm].
 	CalmMinutes int `json:"calm_minutes,omitempty"`
+	// Language est la langue choisie pour la fenêtre, [French] ou [English] ;
+	// vide, elle suit celle du système. Le service ne s'en sert pas.
+	Language string `json:"language,omitempty"`
 }
+
+// French et English sont les langues de la fenêtre.
+const (
+	French  = "fr"
+	English = "en"
+)
 
 // DefaultCalm est le délai sans modification par défaut.
 const DefaultCalm = 10 * time.Minute

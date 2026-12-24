@@ -64,19 +64,19 @@ func TestAssociateChecksAccessBeforeSaving(t *testing.T) {
 	}
 
 	v.check = func(context.Context, string) error { return errors.New("git ls-remote : code 128") }
-	if err := v.Associate(context.Background(), "git@github.com:moi/notes.git"); err == nil || !strings.Contains(err.Error(), "code 128") {
+	if err := v.Associate(context.Background(), French, "git@github.com:moi/notes.git"); err == nil || !strings.Contains(err.Error(), "code 128") {
 		t.Errorf("accès refusé : %v", err)
 	}
 	if got := associated(t, paths); len(got) != 0 {
 		t.Errorf("dépôt enregistré malgré l'échec : %q", got)
 	}
-	if err := v.Associate(context.Background(), "  "); err == nil {
+	if err := v.Associate(context.Background(), French, "  "); err == nil {
 		t.Error("adresse vide acceptée")
 	}
 
 	var checked string
 	v.check = func(_ context.Context, url string) error { checked = url; return nil }
-	if err := v.Associate(context.Background(), " git@github.com:moi/notes.git\n"); err != nil {
+	if err := v.Associate(context.Background(), French, " git@github.com:moi/notes.git\n"); err != nil {
 		t.Fatal(err)
 	}
 	if got := associated(t, paths); !slices.Equal(got, []string{testRepo}) || checked != testRepo {
@@ -212,11 +212,11 @@ func TestAssociateRefusesARepositoryAlreadyInTheList(t *testing.T) {
 	v, paths := repoView(t)
 	associate(t, paths, testRepo)
 	v.check = func(context.Context, string) error { t.Error("accès vérifié pour un doublon"); return nil }
-	if err := v.Associate(context.Background(), "https://github.com/Moi/notes"); err == nil || !strings.Contains(err.Error(), "déjà dans la liste") {
+	if err := v.Associate(context.Background(), French, "https://github.com/Moi/notes"); err == nil || !strings.Contains(err.Error(), "déjà dans la liste") {
 		t.Errorf("doublon : %v", err)
 	}
 	v.check = func(context.Context, string) error { return nil }
-	if err := v.Associate(context.Background(), "git@github.com:toi/notes.git"); err != nil {
+	if err := v.Associate(context.Background(), French, "git@github.com:toi/notes.git"); err != nil {
 		t.Fatal(err)
 	}
 	v.Refresh()
@@ -249,7 +249,7 @@ func TestAssociateDoesNotReplaceUnreadableSettings(t *testing.T) {
 	associate(t, paths, testRepo)
 	os.WriteFile(paths.Settings, []byte("{abîmé"), 0o600)
 	v.check = func(context.Context, string) error { return nil }
-	if err := v.Associate(context.Background(), "git@github.com:moi/travail.git"); err == nil {
+	if err := v.Associate(context.Background(), French, "git@github.com:moi/travail.git"); err == nil {
 		t.Error("dépôt ajouté")
 	}
 	if data, _ := os.ReadFile(paths.Settings); string(data) != "{abîmé" {
@@ -306,14 +306,14 @@ func TestAssociationShowsTheKeyOfNotiumBG(t *testing.T) {
 	}
 
 	refused := "git fetch : code 128 (clé SSH refusée ou indisponible)"
-	if got := hint(refused, true); got != addKeyHint {
+	if got := hint(French, refused, true); got != addKeyHint(French) {
 		t.Errorf("conseil avec la clé de Notium BG : %q", got)
 	}
 	// GitHub dit « introuvable » quand la clé est sur un autre compte.
-	if got := hint("git clone : code 128 (dépôt introuvable)", true); !strings.Contains(got, "invitez ce compte") {
+	if got := hint(French, "git clone : code 128 (dépôt introuvable)", true); !strings.Contains(got, "invitez ce compte") {
 		t.Errorf("conseil pour un dépôt d'un autre compte : %q", got)
 	}
-	if got := hint(refused, false); !strings.Contains(got, "~/.ssh/config") {
+	if got := hint(French, refused, false); !strings.Contains(got, "~/.ssh/config") {
 		t.Errorf("conseil sans clé de Notium BG : %q", got)
 	}
 }

@@ -14,7 +14,7 @@ Notium BG est un service pour Linux et Windows, écrit en Go. Il clone le dépô
 ## Travailler avec Bertrand
 
 - Bertrand est product manager : il décide du fonctionnel, pas du détail technique. Répondre **en français**, avec des phrases simples, le résultat d'abord.
-- Code, commentaires, commits, documentation et textes d'interface sont **en français**. Les identifiants Go sont en anglais.
+- Code, commentaires, commits et documentation sont **en français**. Les textes de la fenêtre sont **en français et en anglais**, côte à côte dans `l.T("…", "…")` ; un texte que le service écrit pour la fenêtre reste en français et se traduit dans `internal/gui/service_text.go`. Les identifiants Go sont en anglais.
 - Quand une demande est ambiguë et change le comportement vu par l'utilisateur, poser la question avec des options et une recommandation. Sinon, choisir et le dire.
 - Dire franchement ce qui n'a pas été vérifié. Ne jamais écrire qu'un test passe sans l'avoir lancé.
 
@@ -72,7 +72,7 @@ go run ./tool/sbom -check
 | Choix de la langue, phrases inventées par Whisper | `internal/transcribe/transcribe.go` |
 | Appel à whisper.cpp (cgo) | `internal/transcribe/whisper/whisper.go` |
 | Décodage Ogg Opus et WAV | `internal/audio/` |
-| Fenêtre : données (`model.go`), rafraîchissement (`view.go`), accueil (`home.go`), autres pages (`pages.go`), dépôts (`repo.go`), délai avant transcription (`calm.go`), texte des erreurs (`failure.go`), thème sombre (`theme.go`) | `internal/gui/` |
+| Fenêtre : données (`model.go`), rafraîchissement (`view.go`), accueil (`home.go`), autres pages (`pages.go`), dépôts (`repo.go`), délai avant transcription (`calm.go`), texte des erreurs (`failure.go`), langue (`lang.go`), textes du service en anglais (`service_text.go`), thème sombre (`theme.go`) | `internal/gui/` |
 | Réglages écrits par la fenêtre, état écrit par le service | `internal/settings/settings.go` |
 | Options de la commande, variables `NOTIUM_BG_…` | `cmd/notium-bg/service.go` |
 | Différences entre Notium BG et Notium BG dev | `cmd/notium-bg/edition.go` |

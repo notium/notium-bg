@@ -33,7 +33,7 @@ func (v *View) show(name pageName) {
 // newPage met en page [content] sous un titre, avec « Retour » et, à droite,
 // une action ou un résumé.
 func (v *View) newPage(title string, right, content fyne.CanvasObject) fyne.CanvasObject {
-	back := widget.NewButtonWithIcon("Retour", theme.NavigateBackIcon(), func() { v.show(pageHome) })
+	back := widget.NewButtonWithIcon(v.lang.T("Retour", "Back"), theme.NavigateBackIcon(), func() { v.show(pageHome) })
 	name := widget.NewLabelWithStyle(title, fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	name.SizeName = theme.SizeNameSubHeadingText
 	header := container.NewBorder(nil, nil, container.NewHBox(container.NewCenter(back), name), nil)
@@ -46,12 +46,14 @@ func (v *View) newPage(title string, right, content fyne.CanvasObject) fyne.Canv
 
 // settingsContent est la page « Réglages ».
 func (v *View) settingsContent() fyne.CanvasObject {
-	box := container.New(&columnLayout{}, v.calmContent())
+	l := v.lang
+	box := container.New(&columnLayout{}, v.languageContent(), widget.NewSeparator(), v.calmContent())
 	if v.PublicKey != "" {
 		box.Add(widget.NewSeparator())
-		box.Add(newSetting("Clé SSH de "+v.Name, "À ajouter au compte qui héberge vos notes.", v.keyButtons()))
+		box.Add(newSetting(l.T("Clé SSH de ", "SSH key of ")+v.Name,
+			l.T("À ajouter au compte qui héberge vos notes.", "Add it to the account that hosts your notes."), v.keyButtons()))
 	}
-	return v.newPage("Réglages", nil, container.NewVScroll(container.New(&columnLayout{}, newCard(box))))
+	return v.newPage(l.T("Réglages", "Settings"), nil, container.NewVScroll(container.New(&columnLayout{}, newCard(box))))
 }
 
 // entry est une ligne de la page « Transcriptions » : un titre de groupe, ou
@@ -63,18 +65,18 @@ type entry struct {
 
 // groups regroupe les états, dans l'ordre de [Rows].
 var groups = []struct {
-	title  string
+	fr, en string
 	states []tasks.Status
 }{
-	{"En cours et à venir", []tasks.Status{tasks.Running, tasks.Todo, tasks.Waiting}},
-	{"En échec", []tasks.Status{tasks.Failed}},
-	{"Terminées", []tasks.Status{tasks.Done}},
-	{"Abandonnées", []tasks.Status{tasks.Dropped}},
+	{"En cours et à venir", "In progress and upcoming", []tasks.Status{tasks.Running, tasks.Todo, tasks.Waiting}},
+	{"En échec", "Failed", []tasks.Status{tasks.Failed}},
+	{"Terminées", "Done", []tasks.Status{tasks.Done}},
+	{"Abandonnées", "Dropped", []tasks.Status{tasks.Dropped}},
 }
 
 // entriesOf place un titre avant chaque groupe de [rows] ; un groupe vide n'en
 // a pas.
-func entriesOf(rows []Row) []entry {
+func entriesOf(l Lang, rows []Row) []entry {
 	var list []entry
 	for _, g := range groups {
 		var in []entry
@@ -86,7 +88,7 @@ func entriesOf(rows []Row) []entry {
 			}
 		}
 		if len(in) > 0 {
-			list = append(append(list, entry{title: fmt.Sprintf("%s (%d)", g.title, len(in))}), in...)
+			list = append(append(list, entry{title: fmt.Sprintf("%s (%d)", l.T(g.fr, g.en), len(in))}), in...)
 		}
 	}
 	return list
@@ -94,7 +96,7 @@ func entriesOf(rows []Row) []entry {
 
 func (v *View) newTaskList() {
 	v.summary = newCaption("")
-	v.empty = widget.NewLabel("Les notes vocales enregistrées avec Notium apparaîtront ici.")
+	v.empty = widget.NewLabel(v.lang.T("Les notes vocales enregistrées avec Notium apparaîtront ici.", "Voice notes recorded with Notium will appear here."))
 	v.empty.Alignment = fyne.TextAlignCenter
 	v.list = widget.NewList(func() int { return len(v.entries) }, v.newItem, v.fill)
 	v.list.OnSelected = func(widget.ListItemID) { v.list.UnselectAll() }
@@ -105,7 +107,7 @@ func (v *View) tasksContent() fyne.CanvasObject {
 }
 
 func (v *View) refreshList() {
-	v.entries = entriesOf(v.rows)
+	v.entries = entriesOf(v.lang, v.rows)
 	setVisible(v.empty, len(v.entries) == 0)
 	heading, row := v.newItem().(*item).heights()
 	for i, e := range v.entries {
@@ -147,7 +149,7 @@ func (v *View) newItem() fyne.CanvasObject {
 		detail:   newCaption(""),
 		state:    newCaption(""),
 		progress: widget.NewProgressBar(),
-		retry:    widget.NewButton("Réessayer", nil),
+		retry:    widget.NewButton(v.lang.T("Réessayer", "Retry"), nil),
 	}
 	it.heading.TextStyle.Bold = true
 	it.heading.Hide()

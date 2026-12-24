@@ -53,8 +53,8 @@ var order = map[tasks.Status]int{
 }
 
 // Rows prépare les lignes des tâches de [lists], tous dépôts confondus, les
-// heures en [loc].
-func Rows(lists []RepoTasks, loc *time.Location) []Row {
+// heures en [loc], les textes dans la langue [l].
+func Rows(l Lang, lists []RepoTasks, loc *time.Location) []Row {
 	type entry struct {
 		tasks.Task
 		repo *RepoTasks
@@ -76,7 +76,7 @@ func Rows(lists []RepoTasks, loc *time.Location) []Row {
 	})
 	rows := make([]Row, 0, len(sorted))
 	for _, e := range sorted {
-		r := row(e.Task, loc)
+		r := row(l, e.Task, loc)
 		r.TaskFile = e.repo.State
 		if e.repo.Name != "" {
 			r.Detail = strings.TrimSuffix(e.repo.Name+" · "+r.Detail, " · ")
@@ -86,78 +86,79 @@ func Rows(lists []RepoTasks, loc *time.Location) []Row {
 	return rows
 }
 
-func row(t tasks.Task, loc *time.Location) Row {
+func row(l Lang, t tasks.Task, loc *time.Location) Row {
 	recorded, dated := RecordedAt(t.Voice)
 	r := Row{ID: t.ID, Status: t.Status, Updated: t.Updated, Progress: -1, CanRetry: t.Status == tasks.Failed}
 
 	r.Title = strings.TrimSuffix(path.Base(t.Note), ".md")
 	if t.Note == "" {
-		r.Title = "Note vocale"
+		r.Title = l.T("Note vocale", "Voice note")
 	}
 
 	var detail []string
 	if dated {
-		detail = append(detail, recordedText(recorded.In(loc)))
+		detail = append(detail, recordedText(l, recorded.In(loc)))
 	}
 	if t.Duration > 0 {
 		detail = append(detail, Duration(t.Duration))
 	}
 	switch t.Language {
 	case "fr":
-		detail = append(detail, "français")
+		detail = append(detail, l.T("français", "French"))
 	case "en":
-		detail = append(detail, "anglais")
+		detail = append(detail, l.T("anglais", "English"))
 	}
 	r.Detail = strings.Join(detail, " · ")
 
-	r.State = stateText(t.Status)
+	r.State = stateText(l, t.Status)
 	if (t.Status == tasks.Running || t.Status == tasks.Todo) && t.Duration > 0 && !t.Complete {
 		done := time.Duration(t.Done()) * time.Second / chunk.SampleRate
 		r.Progress = min(1, float64(done)/float64(t.Duration))
 	}
 	if t.Status == tasks.Done || t.Status == tasks.Dropped {
-		r.State += " " + Ago(t.Updated, loc)
+		r.State += " " + Ago(l, t.Updated, loc)
 	}
+	reason := l.service(t.Reason)
 	r.Brief = r.State
 	switch t.Status {
 	case tasks.Running:
-		r.Brief = "En cours"
+		r.Brief = l.T("En cours", "In progress")
 	case tasks.Waiting, tasks.Failed:
-		if t.Reason != "" {
-			r.Brief = capitalize(t.Reason)
+		if reason != "" {
+			r.Brief = capitalize(reason)
 		}
 	}
-	if t.Reason != "" {
-		r.State += " : " + t.Reason
+	if reason != "" {
+		r.State += l.T(" : ", ": ") + reason
 	}
 	return r
 }
 
-func stateText(s tasks.Status) string {
+func stateText(l Lang, s tasks.Status) string {
 	switch s {
 	case tasks.Running:
-		return "Transcription en cours"
+		return l.T("Transcription en cours", "Transcribing")
 	case tasks.Todo:
-		return "À transcrire"
+		return l.T("À transcrire", "To transcribe")
 	case tasks.Waiting:
-		return "Transcrite, en attente"
+		return l.T("Transcrite, en attente", "Transcribed, waiting")
 	case tasks.Done:
-		return "Terminée"
+		return l.T("Terminée", "Done")
 	case tasks.Failed:
-		return "En échec"
+		return l.T("En échec", "Failed")
 	case tasks.Dropped:
-		return "Abandonnée"
+		return l.T("Abandonnée", "Dropped")
 	}
 	return string(s)
 }
 
 // recordedText écrit la date d'un enregistrement, avec l'année si ce n'est pas
-// celle en cours : « 22/12 à 19:00 ».
-func recordedText(t time.Time) string {
+// celle en cours : « 22/12 à 19:00 », « 22 Dec at 19:00 ».
+func recordedText(l Lang, t time.Time) string {
 	if t.Year() == now().In(t.Location()).Year() {
-		return t.Format("02/01 à 15:04")
+		return t.Format(l.T("02/01 à 15:04", "2 Jan at 15:04"))
 	}
-	return t.Format("02/01/2006 à 15:04")
+	return t.Format(l.T("02/01/2006 à 15:04", "2 Jan 2006 at 15:04"))
 }
 
 // RecordedAt lit l'heure d'enregistrement dans le nom donné par Notium,
@@ -187,36 +188,42 @@ func Duration(d time.Duration) string {
 var now = time.Now
 
 // Ago écrit le moment [t] : « à 14:05 » le jour même, sinon la date.
-func Ago(t time.Time, loc *time.Location) string {
+func Ago(l Lang, t time.Time, loc *time.Location) string {
 	t, n := t.In(loc), now().In(loc)
 	if t.YearDay() == n.YearDay() && t.Year() == n.Year() {
-		return "à " + t.Format("15:04")
+		return l.T("à ", "at ") + t.Format("15:04")
 	}
-	return "le " + t.Format("02/01 à 15:04")
+	return l.T("le ", "on ") + t.Format(l.T("02/01 à 15:04", "2 Jan at 15:04"))
+}
+
+// since écrit [t] après « depuis » : « 14:05 », ou « le 22/12 à 14:05 ».
+func since(l Lang, t time.Time, loc *time.Location) string {
+	s := strings.TrimPrefix(Ago(l, t, loc), l.T("à ", "at "))
+	if l == English {
+		s = strings.TrimPrefix(s, "on ")
+	}
+	return s
 }
 
 // Summary compte les tâches par état, pour l'en-tête.
-func Summary(list []tasks.Task) string {
+func Summary(l Lang, list []tasks.Task) string {
 	counts := map[tasks.Status]int{}
 	for _, t := range list {
 		counts[t.Status]++
 	}
 	var parts []string
-	add := func(n int, one, many string) {
-		switch {
-		case n == 1:
-			parts = append(parts, "1 "+one)
-		case n > 1:
-			parts = append(parts, fmt.Sprintf("%d %s", n, many))
+	add := func(n int, text string) {
+		if n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, text))
 		}
 	}
-	add(counts[tasks.Running], "en cours", "en cours")
-	add(counts[tasks.Todo], "à transcrire", "à transcrire")
-	add(counts[tasks.Waiting], "en attente", "en attente")
-	add(counts[tasks.Failed], "en échec", "en échec")
-	add(counts[tasks.Done], "terminée", "terminées")
+	add(counts[tasks.Running], l.T("en cours", "in progress"))
+	add(counts[tasks.Todo], l.T("à transcrire", "to transcribe"))
+	add(counts[tasks.Waiting], l.T("en attente", "waiting"))
+	add(counts[tasks.Failed], l.T("en échec", "failed"))
+	add(counts[tasks.Done], l.T(l.plural(counts[tasks.Done], "terminée", "terminées"), "done"))
 	if len(parts) == 0 {
-		return "Aucune note vocale à transcrire pour l'instant."
+		return l.T("Aucune note vocale à transcrire pour l'instant.", "No voice notes to transcribe for now.")
 	}
 	return strings.Join(parts, " · ")
 }
