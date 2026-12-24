@@ -29,6 +29,9 @@ type Settings struct {
 	// Notium, sans doublon ; vide, aucun dépôt n'est associé. Toujours écrit,
 	// même vide : voir [ImportRepo].
 	Repos []string `json:"repos"`
+	// GitHub donne, par adresse, le compte GitHub qui a servi à relier un espace
+	// par l'assistant. Un dépôt configuré à la main n'y est pas.
+	GitHub map[string]string `json:"github,omitempty"`
 	// CalmMinutes est le délai sans modification, en minutes, avant d'écrire
 	// dans une note : l'une des valeurs de [CalmChoices]. Se lit par
 	// [Settings.Calm].
@@ -82,6 +85,13 @@ func Read(path string) (Settings, error) {
 // Write enregistre [s] dans [path].
 func Write(path string, s Settings) error {
 	s.Repos = repos.Clean(s.Repos)
+	accounts := map[string]string{}
+	for url, account := range s.GitHub {
+		if slices.Contains(s.Repos, url) {
+			accounts[url] = account
+		}
+	}
+	s.GitHub = accounts
 	return writeJSON(path, s)
 }
 
@@ -115,6 +125,8 @@ type Status struct {
 	Checked time.Time `json:"checked"`
 	// Synced est l'heure de la dernière synchronisation réussie avec Repo.
 	Synced time.Time `json:"synced,omitzero"`
+	// Empty dit que le dépôt est encore vide : il attend la première note.
+	Empty bool `json:"empty,omitempty"`
 	// Error dit pourquoi le dernier passage a échoué ; vide s'il a réussi.
 	Error string `json:"error,omitempty"`
 	// Failures compte les passages en échec à la suite, depuis FailingSince.

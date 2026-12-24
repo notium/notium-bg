@@ -13,6 +13,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"github.com/notium/notium-bg/internal/repos"
 	"github.com/notium/notium-bg/internal/tasks"
 )
 
@@ -25,7 +26,7 @@ const (
 	MoodWaiting             // rien n'avance, mais tout n'est pas fini
 	MoodFailed              // un dépôt ou une transcription est en échec
 	MoodStopped             // le service est arrêté
-	MoodSetup               // aucun dépôt associé
+	MoodSetup               // aucun espace relié
 )
 
 // homeRows est le nombre de notes vocales montrées sur la page d'accueil ;
@@ -45,6 +46,8 @@ type Home struct {
 	Start   bool
 	// AddRepo, SeeRepos, SeeKey et Details sont les boutons montrés.
 	AddRepo, SeeRepos, SeeKey, Details bool
+	// Reconnect est l'adresse de l'espace dont l'accès est à rétablir.
+	Reconnect string
 
 	// Status est la ligne du haut, StatusMood sa couleur.
 	Status     string
@@ -73,9 +76,8 @@ func (v *View) home() Home {
 	case v.settingsErr != nil:
 		h.Mood, h.Title, h.Text = MoodFailed, l.T("Réglages illisibles", "Unreadable settings"), v.settingsErr.Error()
 	case len(v.associated) == 0:
-		h.Mood, h.Title, h.AddRepo = MoodSetup, l.T("Ajoutez le dépôt de vos notes", "Add the repository of your notes"), true
-		h.Text = l.T("Le même que dans Notium. Vos notes vocales seront ensuite transcrites sur cet ordinateur.",
-			"The same as in Notium. Your voice notes will then be transcribed on this computer.")
+		h.Mood, h.Title, h.AddRepo = MoodSetup, l.T("Reliez vos notes Notium", "Link your Notium notes"), true
+		h.Text = l.T("Vos notes vocales seront ensuite transcrites sur cet ordinateur.", "Your voice notes will then be transcribed on this computer.")
 		if v.leftovers != "" {
 			h.Text = v.leftovers
 		}
@@ -93,10 +95,20 @@ func (v *View) home() Home {
 		}
 	case n == 1:
 		h.Mood, h.Title, h.Text = MoodFailed, failureTitle(l, v.failures[0]), failureText(l, v.failures[0], v.loc, ownKey)
-		h.SeeKey = ownKey && keyRefused(v.failures[0].Error)
-		h.SeeRepos, h.Details = !h.SeeKey, true
+		h.Details = true
+		switch f := v.failures[0]; {
+		case f.reconnectable():
+			h.Reconnect = f.URL
+			if len(v.associated) > 1 && f.Account != "" {
+				h.Text = l.T("Vos notes en ligne ne sont pas modifiées, et les autres espaces continuent. ", "Your notes online are not changed, and the other spaces continue. ") + reconnectHint(l, f)
+			}
+		case ownKey && keyRefused(f.Error):
+			h.SeeKey = true
+		default:
+			h.SeeRepos = true
+		}
 	case n > 1:
-		h.Mood, h.Title = MoodFailed, fmt.Sprintf(l.T("%d dépôts sur %d en échec", "%d of %d repositories failed"), n, len(v.associated))
+		h.Mood, h.Title = MoodFailed, fmt.Sprintf(l.T("%d espaces sur %d en échec", "%d of %d spaces failed"), n, len(v.associated))
 		h.Text = l.T("Leurs notes vocales ne sont plus transcrites. Le service réessaie à chaque passage.",
 			"Their voice notes are no longer transcribed. The service retries on every run.")
 		h.SeeRepos, h.Details = true, true
@@ -119,6 +131,14 @@ func (v *View) home() Home {
 		h.Text = l.T("« Réessayer » demande un nouvel essai au service.", "“Retry” asks the service for a new attempt.")
 	case v.unsynced:
 		h.Mood, h.Title, h.Text = MoodWaiting, l.T("En attente du service", "Waiting for the service"), l.T("Il va récupérer vos notes et chercher les notes vocales.", "It will fetch your notes and look for voice notes.")
+	case v.emptySpaces == len(v.associated):
+		h.Mood, h.Title = MoodWaiting, l.T("En attente de votre première note", "Waiting for your first note")
+		h.Text = fmt.Sprintf(l.T("Votre espace %s est relié, mais encore vide. Écrivez une note dans Notium : Notium BG la trouvera tout seul.",
+			"Your %s space is linked, but still empty. Write a note in Notium: Notium BG will find it by itself."), repos.Name(v.associated[0], v.associated))
+		if v.emptySpaces > 1 {
+			h.Text = l.T("Vos espaces sont reliés, mais encore vides. Écrivez une note dans Notium : Notium BG la trouvera tout seul.",
+				"Your spaces are linked, but still empty. Write a note in Notium: Notium BG will find it by itself.")
+		}
 	default:
 		h.Mood, h.Title, h.Text = MoodDone, l.T("Tout est transcrit", "Everything is transcribed"), l.T("Les nouvelles notes vocales apparaîtront ici.", "New voice notes will appear here.")
 		if len(v.rows) == 0 {
@@ -176,18 +196,20 @@ func (v *View) statusLine() (string, Mood) {
 	case !v.running:
 		return l.T("Service arrêté", "Service stopped"), MoodStopped
 	case all == 0:
-		return l.T("Aucun dépôt", "No repository"), MoodSetup
+		return l.T("Aucun espace", "No space"), MoodSetup
 	case n > 0 && n < all:
 		return fmt.Sprintf(l.T("Service actif, %d %s sur %d en échec", "Service active, %d %s out of %d failed"),
-			n, l.T(l.plural(n, "dépôt", "dépôts"), l.plural(n, "repository", "repositories")), all), MoodFailed
+			n, l.T(l.plural(n, "espace", "espaces"), l.plural(n, "space", "spaces")), all), MoodFailed
 	case n > 0:
 		return l.T("Service en échec : notes vocales non transcrites", "Service failing: voice notes are no longer transcribed"), MoodFailed
 	case v.unsynced:
 		return l.T("Service actif", "Service active"), MoodDone
+	case v.emptySpaces == all:
+		return l.T("Service actif", "Service active"), MoodWaiting
 	case all == 1:
-		return l.T("Service actif, dépôt synchronisé ", "Service active, repository synced ") + Ago(l, v.synced, v.loc), MoodDone
+		return l.T("Service actif, espace synchronisé ", "Service active, space synced ") + Ago(l, v.synced, v.loc), MoodDone
 	}
-	return fmt.Sprintf(l.T("Service actif, %d dépôts synchronisés %s", "Service active, %d repositories synced %s"), all, Ago(l, v.synced, v.loc)), MoodDone
+	return fmt.Sprintf(l.T("Service actif, %d espaces synchronisés %s", "Service active, %d spaces synced %s"), all, Ago(l, v.synced, v.loc)), MoodDone
 }
 
 // importance est la couleur d'une situation.
@@ -212,12 +234,13 @@ type homePage struct {
 	ring                              *ring
 	title, text, command              *widget.Label
 	start, add, repos, key, details   *widget.Button
+	reconnect                         *widget.Button
 	commandBox, buttons, column, card *fyne.Container
 	rows                              [homeRows]*homeRow
 	footer                            *widget.Label
 	all                               *widget.Hyperlink
 	footerBox                         *fyne.Container
-	menu                              *fyne.Container // Dépôts, Réglages, Journal
+	menu                              *fyne.Container // Espaces, Réglages, Journal
 	content                           fyne.CanvasObject
 }
 
@@ -235,17 +258,18 @@ func (v *View) newHomePage() {
 	p.commandBox = container.NewCenter(newCard(p.command))
 
 	p.start = widget.NewButtonWithIcon(l.T("Démarrer", "Start"), theme.MediaPlayIcon(), v.startInBackground)
-	p.add = widget.NewButtonWithIcon(l.T("Ajouter un dépôt…", "Add a repository…"), theme.ContentAddIcon(), v.askRepo)
-	p.repos = widget.NewButton(l.T("Voir les dépôts", "View repositories"), func() { v.show(pageRepos) })
+	p.add = widget.NewButton(l.T("Commencer", "Start"), v.startSetup)
+	p.repos = widget.NewButton(l.T("Voir les espaces", "View spaces"), func() { v.show(pageRepos) })
 	p.key = widget.NewButton(l.T("Voir la clé SSH", "View SSH key"), func() { v.show(pageSettings) })
-	for _, b := range []*widget.Button{p.start, p.add, p.repos, p.key} {
+	p.reconnect = widget.NewButton("", func() { v.Reconnect(p.shown.Reconnect) })
+	for _, b := range []*widget.Button{p.start, p.add, p.repos, p.key, p.reconnect} {
 		b.Importance = widget.HighImportance
 	}
 	p.details = widget.NewButton(l.T("Détails", "Details"), v.showDetails)
 	if v.starting {
 		p.start.Disable()
 	}
-	p.buttons = container.NewCenter(container.NewHBox(p.start, p.add, p.repos, p.key, p.details))
+	p.buttons = container.NewCenter(container.NewHBox(p.details, p.start, p.add, p.repos, p.key, p.reconnect))
 
 	list := container.New(&columnLayout{})
 	for i := range p.rows {
@@ -270,7 +294,7 @@ func (v *View) newHomePage() {
 		return b
 	}
 	p.menu = container.NewHBox(
-		flat(l.T("Dépôts", "Repositories"), theme.StorageIcon(), func() { v.show(pageRepos) }),
+		flat(l.T("Espaces", "Spaces"), theme.StorageIcon(), func() { v.show(pageRepos) }),
 		flat(l.T("Réglages", "Settings"), theme.SettingsIcon(), func() { v.show(pageSettings) }),
 		flat(l.T("Journal", "Log"), theme.DocumentIcon(), func() { _ = v.app.OpenURL(fileURL(v.paths.Journal)) }))
 	top := container.NewPadded(container.NewBorder(nil, nil, dotBox(p.dot), p.menu, p.status))
@@ -297,8 +321,10 @@ func (v *View) refreshHome() {
 	setVisible(p.add, h.AddRepo)
 	setVisible(p.repos, h.SeeRepos)
 	setVisible(p.key, h.SeeKey)
+	p.reconnect.SetText(v.reconnectLabel(h.Reconnect))
+	setVisible(p.reconnect, h.Reconnect != "")
 	setVisible(p.details, h.Details)
-	setVisible(p.buttons, h.Start || h.AddRepo || h.SeeRepos || h.SeeKey || h.Details)
+	setVisible(p.buttons, h.Start || h.AddRepo || h.SeeRepos || h.SeeKey || h.Reconnect != "" || h.Details)
 	setVisible(p.card, len(h.Rows) > 0)
 	for i, r := range p.rows {
 		setVisible(r.content, i < len(h.Rows))

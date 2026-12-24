@@ -129,7 +129,7 @@ func TestInstallSetsUpCommandServiceAndMenu(t *testing.T) {
 			t.Errorf("systemctl %q attendu, appels :\n%s", want, calls)
 		}
 	}
-	if !strings.Contains(out, "notium-bg 0.1.0 installé") || !strings.Contains(out, "Associez maintenant le dépôt des notes") {
+	if !strings.Contains(out, "notium-bg 0.1.0 installé") || !strings.Contains(out, "Reliez maintenant vos notes") {
 		t.Errorf("sortie :\n%s", out)
 	}
 }
@@ -152,7 +152,7 @@ func TestUpdateKeepsSettingsAndRestartsTheService(t *testing.T) {
 	if !strings.Contains(calls, "--user restart notium-bg.service\n") || strings.Contains(calls, "--user start ") {
 		t.Errorf("redémarrage attendu, appels :\n%s", calls)
 	}
-	if strings.Contains(out, "Associez maintenant") {
+	if strings.Contains(out, "Reliez maintenant") {
 		t.Errorf("dépôt déjà associé, sortie :\n%s", out)
 	}
 }
@@ -248,7 +248,7 @@ func TestDevInstallsAlongsideNotiumBG(t *testing.T) {
 		t.Errorf("seul le service dev attendu, appels :\n%s", calls)
 	}
 	// Le dépôt associé à Notium BG ne vaut pas pour Notium BG dev.
-	if !strings.Contains(out, "« Notium BG dev »") || !strings.Contains(out, "Choisissez un autre dépôt") {
+	if !strings.Contains(out, "« Notium BG dev »") || !strings.Contains(out, "Choisissez un autre espace") {
 		t.Errorf("sortie :\n%s", out)
 	}
 
@@ -391,8 +391,9 @@ func TestInstallCreatesAndRemovesTheSSHKey(t *testing.T) {
 	e := newEnv(t)
 	write(t, e.binary, fakeKeyBinary, 0o755)
 	out := e.run(t, "--binaire", e.binary, "--sans-modeles")
-	// La clé est seule sur sa ligne, facile à copier, avec la marche à suivre.
-	for _, want := range []string{"1. Copiez la clé SSH", "\nssh-ed25519 AAAA notium_bg\n", "2. Ajoutez-la à votre compte GitHub : ouvrez https://github.com/settings/ssh/new", "3. Associez maintenant le dépôt des notes", "bin/notium-bg cle-ssh"} {
+	// L'assistant de la fenêtre remplace la clé à copier dans GitHub ; elle reste
+	// facile à retrouver.
+	for _, want := range []string{"Clé de Notium BG : ", "Reliez maintenant vos notes", "L'assistant s'occupe du reste avec GitHub", "bin/notium-bg cle-ssh"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("%q attendu, sortie :\n%s", want, out)
 		}

@@ -1,8 +1,6 @@
 package gui
 
 import (
-	"context"
-	"errors"
 	"os"
 	"regexp"
 	"strings"
@@ -10,6 +8,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	fynelang "fyne.io/fyne/v2/lang"
 	"fyne.io/fyne/v2/widget"
@@ -44,17 +43,27 @@ func textsOf(o fyne.CanvasObject) []string {
 		return []string{o.Text}
 	case *widget.Select:
 		return o.Options
+	case *widget.RichText:
+		var list []string
+		for _, segment := range o.Segments {
+			list = append(list, segment.Textual())
+		}
+		return list
+	case *canvas.Text:
+		return []string{o.Text}
+	case *tapArea:
+		return textsOf(o.content)
 	}
 	return nil
 }
 
 func menuText(v *View) string { return strings.Join(textsOf(v.homePage.menu), "|") }
 
-// Demande de Bertrand du 24/12/2026 : une icône à gauche de « Dépôts »,
-// « Réglages » et « Journal ».
+// Demande de Bertrand du 24/12/2026 : une icône à gauche de chaque menu, et
+// « Espaces » plutôt que « Dépôts ».
 func TestMenusHaveAnIcon(t *testing.T) {
 	v, _ := repoView(t)
-	if got := menuText(v); got != "Dépôts|Réglages|Journal" {
+	if got := menuText(v); got != "Espaces|Réglages|Journal" {
 		t.Errorf("menus %q", got)
 	}
 	for _, o := range v.homePage.menu.Objects {
@@ -72,11 +81,11 @@ func TestWindowFollowsTheSystemLanguageUnlessChosen(t *testing.T) {
 		chosen string
 		want   string
 	}{
-		{English, "", "Repositories|Settings|Log"},
-		{French, "", "Dépôts|Réglages|Journal"},
-		{English, "fr", "Dépôts|Réglages|Journal"},
-		{French, "en", "Repositories|Settings|Log"},
-		{English, "de", "Repositories|Settings|Log"}, // Valeur inconnue : comme sans choix.
+		{English, "", "Spaces|Settings|Log"},
+		{French, "", "Espaces|Réglages|Journal"},
+		{English, "fr", "Espaces|Réglages|Journal"},
+		{French, "en", "Spaces|Settings|Log"},
+		{English, "de", "Spaces|Settings|Log"}, // Valeur inconnue : comme sans choix.
 	} {
 		setSystemLanguage(t, c.system)
 		v, paths := repoView(t)
@@ -118,7 +127,7 @@ func TestLanguageChoiceAppliesAtOnce(t *testing.T) {
 	if v.page != pageSettings || !v.pages[pageSettings].Visible() || v.pages[pageHome].Visible() {
 		t.Errorf("page %v", v.page)
 	}
-	if got := menuText(v); got != "Repositories|Settings|Log" || v.language.Selected != "English" {
+	if got := menuText(v); got != "Spaces|Settings|Log" || v.language.Selected != "English" {
 		t.Errorf("menus %q, choix %q", got, v.language.Selected)
 	}
 	if h := v.homePage.shown; h.Title != "The service is stopped" || v.homePage.title.Text != h.Title {
@@ -132,7 +141,7 @@ func TestLanguageChoiceAppliesAtOnce(t *testing.T) {
 	}
 
 	v.language.SetSelected("Français")
-	if got := menuText(v) + "|" + fynelang.L("Paste") + "|" + fynelang.L("Yes"); got != "Dépôts|Réglages|Journal|Coller|Oui" {
+	if got := menuText(v) + "|" + fynelang.L("Paste") + "|" + fynelang.L("Yes"); got != "Espaces|Réglages|Journal|Coller|Oui" {
 		t.Errorf("retour au français : %q", got)
 	}
 	// Ajouter ou dissocier un dépôt garde la langue choisie.
@@ -165,24 +174,8 @@ func TestLanguageDoesNotReplaceUnreadableSettings(t *testing.T) {
 	}
 }
 
-// Changer de langue pendant la vérification d'un dépôt n'oublie pas qu'elle est
-// en cours, ni ne laisse le bouton désactivé ensuite.
-func TestLanguageChangeDuringARepositoryCheck(t *testing.T) {
-	v, _ := calmView(t)
-	finish, after := make(chan struct{}), make(chan func())
-	v.check = func(context.Context, string) error { <-finish; return errors.New("refusé") }
-	v.do = func(f func()) { after <- f }
-	v.associateInBackground("git@github.com:moi/travail.git")
-	v.language.SetSelected("English")
-	if !v.repos.busy.Visible() || !v.repos.add.Disabled() {
-		t.Error("vérification oubliée")
-	}
-	close(finish)
-	(<-after)()
-	if v.repos.busy.Visible() || v.repos.add.Disabled() {
-		t.Error("vérification toujours affichée")
-	}
-}
+// frenchText reconnaît un texte resté en français.
+var frenchText = regexp.MustCompile(`[éèêàçùôî«»]| : |(?i)\b(le|la|les|des|une|dépôt|espace|note vocale|service actif)\b`)
 
 // En anglais, aucune page ne garde de français, ni ce qui vient du service.
 func TestEnglishWindowHasNoFrench(t *testing.T) {
@@ -199,7 +192,7 @@ func TestEnglishWindowHasNoFrench(t *testing.T) {
 	v.Refresh()
 
 	h := v.homePage.shown
-	if h.Status != "Service active, repository synced at 16:00" || h.Footer != "1 done, the last one at 15:05" || v.homePage.ring.percent.Text != "50%" {
+	if h.Status != "Service active, space synced at 16:00" || h.Footer != "1 done, the last one at 15:05" || v.homePage.ring.percent.Text != "50%" {
 		t.Errorf("accueil %+v, cercle %q", h, v.homePage.ring.percent.Text)
 	}
 	if v.rows[1].State != "Transcribed, waiting: note changed less than 10 minutes ago" || v.rows[0].Detail != "19 Dec at 11:00 · 1 min 00 s · English" {
@@ -229,24 +222,19 @@ func TestEnglishWindowHasNoFrench(t *testing.T) {
 		t.Errorf("détails %q", a)
 	}
 	check()
-	french := regexp.MustCompile(`[éèêàçùôî«»]| : |(?i)\b(le|la|les|des|une|dépôt|note vocale|service actif)\b`)
 	for _, s := range texts {
-		if s != "Français" && french.MatchString(s) {
+		if s != "Français" && frenchText.MatchString(s) {
 			t.Errorf("texte en français : %q", s)
 		}
 	}
 }
 
 // Les conseils se choisissent sur le message d'origine, même en anglais.
-func TestEnglishAssociateExplainsTheFailure(t *testing.T) {
-	v, _ := repoView(t)
-	v.PublicKey = "ssh-ed25519 AAAA notium-bg"
-	v.check = func(context.Context, string) error {
-		return errors.New("git ls-remote : code 128 (dépôt introuvable)")
-	}
-	err := v.Associate(context.Background(), English, testRepo)
-	if err == nil || !strings.HasPrefix(err.Error(), "cannot access the repository: git ls-remote: code 128 (repository not found)\n\nCheck the address") {
-		t.Errorf("%v", err)
+func TestEnglishDetailsExplainTheFailure(t *testing.T) {
+	f := Failure{Status: settings.Status{Checked: now(), Error: "clonage : git clone : code 128 (dépôt introuvable)"}}
+	got := AlertText(English, []Failure{f}, paris, true)
+	if !strings.Contains(got, "cloning: git clone: code 128 (space not found)\nCheck the address") {
+		t.Errorf("%q", got)
 	}
 }
 

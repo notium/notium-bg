@@ -87,7 +87,7 @@ func runService(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, current().Command+" run :", err)
 		return 1
 	}
-	gitrepo.SSHConfig = sshKey(*state).Config()
+	useKeys(sshKey(*state))
 	unlock, err := instance.Lock(filepath.Join(*state, lockName))
 	if err != nil {
 		fmt.Fprintln(stderr, current().Command+" run :", err)
@@ -142,6 +142,12 @@ func sshKey(state string) sshkey.Key {
 		return sshkey.Key{} // Pas de dossier personnel : pas de clé.
 	}
 	return sshkey.Key{Path: path, Dir: filepath.Join(state, "ssh")}
+}
+
+// useKeys donne à chaque dépôt la clé qui l'ouvre : la sienne si l'assistant lui
+// en a créé une, sinon la clé commune [key].
+func useKeys(key sshkey.Key) {
+	gitrepo.SSHConfig = func(url string) string { return key.ConfigFor(repos.ID(url)) }
 }
 
 // createKey crée la clé SSH de Notium BG, ou réutilise la sienne si elle

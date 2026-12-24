@@ -67,12 +67,15 @@ go run ./tool/sbom -check
 | Un passage : réglages, clone, changement de dépôt, état pour la fenêtre | `internal/runner/runner.go` |
 | Lignes `{{Voice}}`, insertion de la citation | `internal/voicenotes/voicenotes.go` |
 | Format de `<nom>.transcript.json` | `internal/voicenotes/transcript.go` |
+| Dialogue avec GitHub pour l'assistant : code, espaces, clés | `internal/github/github.go` |
+| Clé SSH commune, et une clé par espace | `internal/sshkey/sshkey.go` |
+| Adresse collée à la main, convertie en adresse SSH | `internal/repos/address.go` |
 | Commandes git et causes d'erreur en clair | `internal/gitrepo/gitrepo.go` |
 | État local des tâches, reprise, relance | `internal/tasks/tasks.go` |
 | Choix de la langue, phrases inventées par Whisper | `internal/transcribe/transcribe.go` |
 | Appel à whisper.cpp (cgo) | `internal/transcribe/whisper/whisper.go` |
 | Décodage Ogg Opus et WAV | `internal/audio/` |
-| Fenêtre : données (`model.go`), rafraîchissement (`view.go`), accueil (`home.go`), autres pages (`pages.go`), dépôts (`repo.go`), délai avant transcription (`calm.go`), texte des erreurs (`failure.go`), langue (`lang.go`), textes du service en anglais (`service_text.go`), thème sombre (`theme.go`) | `internal/gui/` |
+| Fenêtre : données (`model.go`), rafraîchissement (`view.go`), accueil (`home.go`), autres pages (`pages.go`), espaces (`repo.go`), assistant de configuration (`setup.go` pour le déroulement, `setup_page.go` pour les écrans), délai avant transcription (`calm.go`), texte des erreurs (`failure.go`), langue (`lang.go`), textes du service en anglais (`service_text.go`), thème sombre (`theme.go`) | `internal/gui/` |
 | Réglages écrits par la fenêtre, état écrit par le service | `internal/settings/settings.go` |
 | Options de la commande, variables `NOTIUM_BG_…` | `cmd/notium-bg/service.go` |
 | Différences entre Notium BG et Notium BG dev | `cmd/notium-bg/edition.go` |

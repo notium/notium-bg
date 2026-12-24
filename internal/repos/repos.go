@@ -135,10 +135,16 @@ func lastParts(url string, n int) string {
 // Dir est le dossier de ce que Notium BG garde pour un dépôt.
 type Dir string
 
+// ID rend le nom de ce que Notium BG garde pour le dépôt [url] : son dossier et
+// sa clé SSH. Il est le même pour toutes les écritures de l'adresse.
+func ID(url string) string {
+	h := sha256.Sum256([]byte(Identity(url)))
+	return hex.EncodeToString(h[:6])
+}
+
 // DirOf rend le dossier du dépôt [url] dans le dossier d'état [state].
 func DirOf(state, url string) Dir {
-	h := sha256.Sum256([]byte(Identity(url)))
-	return Dir(filepath.Join(state, "depots", hex.EncodeToString(h[:6])))
+	return Dir(filepath.Join(state, "depots", ID(url)))
 }
 
 // Clone est le clone de travail.

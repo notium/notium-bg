@@ -127,3 +127,33 @@ func TestOpenSSHReadsTheConfig(t *testing.T) {
 		}
 	}
 }
+
+// CA-BG-18 : la clé commune sert tant qu'un espace n'a pas la sienne.
+// CA-BG-21 : supprimer celle d'un espace ne touche pas aux autres.
+func TestCABG18And21KeysOfSpaces(t *testing.T) {
+	k := newKey(t, "")
+	if err := k.Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	a, b := k.ForSpace("aaaaaaaaaaaa"), k.ForSpace("bbbbbbbbbbbb")
+	if k.ConfigFor("aaaaaaaaaaaa") != k.Config() || a.Public() != "" {
+		t.Error("clé d'un espace vue avant sa création")
+	}
+	for _, own := range []Key{a, b} {
+		if err := own.Ensure(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if a.Public() == b.Public() || a.Public() == k.Public() || k.ConfigFor("aaaaaaaaaaaa") != a.Config() {
+		t.Error("clés confondues")
+	}
+	if err := a.Remove(); err != nil {
+		t.Fatal(err)
+	}
+	if a.Public() != "" || b.Public() == "" || k.Public() == "" || k.ConfigFor("aaaaaaaaaaaa") != k.Config() {
+		t.Error("après la suppression de la première clé")
+	}
+	if err := k.Remove(); err == nil || k.Public() == "" {
+		t.Error("clé commune supprimée")
+	}
+}

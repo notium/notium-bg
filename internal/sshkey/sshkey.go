@@ -4,6 +4,10 @@
 //
 // Les autres clés de ~/.ssh ne sont ni modifiées ni remplacées, et servent
 // encore si le dépôt les accepte.
+//
+// L'assistant de configuration crée en plus une clé par espace
+// ([Key.ForSpace]), dans le dossier privé de Notium BG : GitHub refuse la même
+// clé de déploiement sur deux dépôts.
 package sshkey
 
 import (
@@ -23,6 +27,9 @@ import (
 const (
 	hostsName  = "known_hosts"
 	configName = "config"
+	// spacesName est le dossier des clés propres à un espace, une par dossier.
+	spacesName = "espaces"
+	keyName    = "cle"
 	algorithm  = "ssh-ed25519"
 	pemType    = "OPENSSH PRIVATE KEY"
 	magic      = "openssh-key-v1\x00"
@@ -46,6 +53,33 @@ type Key struct {
 	Path string
 	// Dir est le dossier privé de Notium BG où écrire la configuration de ssh.
 	Dir string
+	// only dit que ssh ne doit proposer que cette clé.
+	only bool
+}
+
+// ForSpace rend la clé de l'espace [id] (repos.ID), qu'elle existe ou non.
+// Elle est dans le dossier privé de Notium BG, que la désinstallation supprime.
+func (k Key) ForSpace(id string) Key {
+	dir := filepath.Join(k.Dir, spacesName, id)
+	return Key{Path: filepath.Join(dir, keyName), Dir: dir, only: true}
+}
+
+// ConfigFor rend la configuration de ssh à utiliser pour l'espace [id] : celle
+// de sa propre clé s'il en a une, sinon celle de la clé commune.
+func (k Key) ConfigFor(id string) string {
+	if config := k.ForSpace(id).Config(); config != "" {
+		return config
+	}
+	return k.Config()
+}
+
+// Remove supprime du poste la clé d'un espace. La clé commune, elle, ne part
+// qu'à la désinstallation.
+func (k Key) Remove() error {
+	if !k.only {
+		return errors.New("la clé commune ne se supprime pas")
+	}
+	return os.RemoveAll(k.Dir)
 }
 
 // DefaultPath est la clé de la commande [command] (notium-bg ou
@@ -115,9 +149,26 @@ func (k Key) Config() string {
 
 // config garde d'abord les réglages de l'utilisateur, puis propose la clé de
 // Notium BG avant ses clés habituelles. ssh ignore les fichiers absents.
+//
+// Pour la clé d'un espace, ssh ne propose qu'elle : ni l'agent, ni une autre clé
+// du poste, que le même serveur accepterait d'abord avant de refuser l'accès à
+// cet espace. La configuration de l'utilisateur, qui peut en désigner, n'est
+// donc pas lue. Comme Notium, elle retient la clé d'un serveur à la première
+// connexion, puis refuse qu'elle change.
 func (k Key) config() string {
 	quote := func(path string) string {
 		return `"` + strings.ReplaceAll(filepath.ToSlash(path), "%", "%%") + `"`
+	}
+	if k.only {
+		return "# Écrit par Notium BG.\n" +
+			"Host *\n" +
+			"IdentityFile " + quote(k.Path) + "\n" +
+			"IdentitiesOnly yes\n" +
+			"IdentityAgent none\n" +
+			"PreferredAuthentications publickey\n" +
+			"StrictHostKeyChecking accept-new\n" +
+			"UserKnownHostsFile " + quote(filepath.Join(filepath.Dir(k.Dir), hostsName)) + " " +
+			quote(filepath.Join(k.Dir, hostsName)) + " ~/.ssh/known_hosts\n"
 	}
 	return "# Écrit par Notium BG.\n" +
 		"Include ~/.ssh/config\n" +

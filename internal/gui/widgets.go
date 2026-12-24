@@ -6,6 +6,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -19,6 +20,8 @@ type columnLayout struct {
 	// spacing sépare deux éléments ; négatif, il rapproche deux textes, dont
 	// les marges s'ajoutent.
 	spacing float32
+	// middle place le tout au milieu de la hauteur.
+	middle bool
 }
 
 func (l *columnLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
@@ -37,6 +40,11 @@ func (l *columnLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 		o.Resize(fyne.NewSize(width, height))
 		o.Move(fyne.NewPos(x, y))
 		y += height + l.spacing
+	}
+	if rest := (size.Height - y + l.spacing) / 2; l.middle && rest > 0 {
+		for _, o := range objects {
+			o.Move(o.Position().AddXY(0, rest))
+		}
 	}
 }
 
@@ -149,4 +157,55 @@ func newSetting(title, help string, control fyne.CanvasObject) fyne.CanvasObject
 	return container.NewBorder(nil, nil, nil, container.NewCenter(control),
 		container.New(&columnLayout{spacing: -14},
 			widget.NewLabelWithStyle(title, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}), text))
+}
+
+// tapArea rend [content] cliquable en entier, à la souris comme au clavier.
+type tapArea struct {
+	widget.BaseWidget
+	content fyne.CanvasObject
+	border  *canvas.Rectangle
+	tapped  func()
+
+	hovered, focused bool
+}
+
+func newTapArea(content fyne.CanvasObject, tapped func()) *tapArea {
+	t := &tapArea{content: content, border: canvas.NewRectangle(color.Transparent), tapped: tapped}
+	t.border.CornerRadius = 9
+	t.border.StrokeWidth = 1.5
+	t.ExtendBaseWidget(t)
+	return t
+}
+
+func (t *tapArea) CreateRenderer() fyne.WidgetRenderer {
+	return widget.NewSimpleRenderer(container.NewStack(t.content, t.border))
+}
+
+func (t *tapArea) show() {
+	t.border.StrokeColor = color.Transparent
+	if t.focused {
+		t.border.StrokeColor = theme.Color(theme.ColorNamePrimary)
+	} else if t.hovered {
+		t.border.StrokeColor = theme.Color(theme.ColorNameDisabled)
+	}
+	t.border.Refresh()
+}
+
+func (t *tapArea) Tapped(*fyne.PointEvent)        { t.tapped() }
+func (t *tapArea) MouseIn(*desktop.MouseEvent)    { t.hovered = true; t.show() }
+func (t *tapArea) MouseMoved(*desktop.MouseEvent) {}
+func (t *tapArea) MouseOut()                      { t.hovered = false; t.show() }
+func (t *tapArea) Cursor() desktop.Cursor         { return desktop.PointerCursor }
+func (t *tapArea) FocusGained()                   { t.focused = true; t.show() }
+func (t *tapArea) FocusLost()                     { t.focused = false; t.show() }
+func (t *tapArea) TypedRune(r rune) {
+	if r == ' ' {
+		t.tapped()
+	}
+}
+
+func (t *tapArea) TypedKey(e *fyne.KeyEvent) {
+	if e.Name == fyne.KeyReturn || e.Name == fyne.KeyEnter {
+		t.tapped()
+	}
 }

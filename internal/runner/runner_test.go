@@ -434,3 +434,32 @@ func TestCABG4CalmComesFromTheSettings(t *testing.T) {
 		t.Errorf("1 minute : %v, %q", quoted, reason)
 	}
 }
+
+// CA-BG-19 : un espace encore vide attend la première note sans erreur, puis est
+// suivi dès qu'elle arrive.
+func TestCABG19EmptySpaceWaitsForTheFirstNote(t *testing.T) {
+	e := newEnv(t)
+	remote := filepath.Join(t.TempDir(), "vide.git")
+	gittest.Git(t, t.TempDir(), "init", "--quiet", "--bare", "--initial-branch=main", remote)
+	e.associate(remote)
+	for range 2 {
+		if err := e.runner.Pass(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if s := e.status(remote); !s.Empty || s.Error != "" || s.Failures != 0 {
+			t.Fatalf("espace vide : %+v", s)
+		}
+	}
+	phone := gittest.Clone(t, remote)
+	phone.Commit("Première note", notes())
+	if err := e.runner.Pass(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if s := e.status(remote); s.Empty || s.Error != "" {
+		t.Errorf("après la première note : %+v", s)
+	}
+	phone.Pull()
+	if !strings.Contains(phone.Read("Note.md"), "> Bonjour.") {
+		t.Error("citation absente")
+	}
+}
