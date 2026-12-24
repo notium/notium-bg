@@ -124,6 +124,7 @@ func (v *View) refreshRepos() {
 	p, l := v.repos, v.lang
 	v.associated, v.failures, v.synced, v.unsynced = s.Repos, nil, time.Time{}, false
 	v.refreshCalm(s)
+	v.refreshUpdate(s)
 	p.setRepos(v, s.Repos)
 	for _, r := range p.rows {
 		status, _ := settings.ReadStatus(repos.DirOf(v.paths.State, r.url).Status())

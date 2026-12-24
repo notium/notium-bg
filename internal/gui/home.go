@@ -274,7 +274,7 @@ func (v *View) newHomePage() {
 		flat(l.T("Réglages", "Settings"), theme.SettingsIcon(), func() { v.show(pageSettings) }),
 		flat(l.T("Journal", "Log"), theme.DocumentIcon(), func() { _ = v.app.OpenURL(fileURL(v.paths.Journal)) }))
 	top := container.NewPadded(container.NewBorder(nil, nil, dotBox(p.dot), p.menu, p.status))
-	p.content = container.NewBorder(top, nil, nil, nil, container.NewVScroll(p.column))
+	p.content = container.NewBorder(top, v.noticeContent(), nil, nil, container.NewVScroll(p.column))
 	v.homePage = p
 }
 

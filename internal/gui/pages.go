@@ -53,6 +53,8 @@ func (v *View) settingsContent() fyne.CanvasObject {
 		box.Add(newSetting(l.T("Clé SSH de ", "SSH key of ")+v.Name,
 			l.T("À ajouter au compte qui héberge vos notes.", "Add it to the account that hosts your notes."), v.keyButtons()))
 	}
+	box.Add(widget.NewSeparator())
+	box.Add(v.updateContent())
 	return v.newPage(l.T("Réglages", "Settings"), nil, container.NewVScroll(container.New(&columnLayout{}, newCard(box))))
 }
 

@@ -20,6 +20,15 @@ func windowTitle(id identity) string {
 	return id.Name + " – version " + version
 }
 
+// installedVersion est la version à comparer à la dernière publiée ; vide pour
+// Notium BG dev, qui ne cherche pas de nouvelle version (CA-BG-11).
+func installedVersion(id identity) string {
+	if id.Command != "notium-bg" {
+		return ""
+	}
+	return version
+}
+
 // newWindow crée la fenêtre de l'édition [id]. Sous X11, donc aussi sur le
 // bureau d'Ubuntu, où Fyne passe par XWayland, la classe de la fenêtre
 // (WM_CLASS) est son titre à la création : l'identifiant, le même que
@@ -58,6 +67,7 @@ func runWindow(args []string, stdout, stderr io.Writer) int {
 	})
 	v.Name, v.Unit = id.Name, id.Command
 	v.PublicKey = sshKey(*state).Public()
+	v.Installed = installedVersion(id)
 	v.Start = serviceStarter(filepath.Join(*state, lockName), "-state", *state, "-config", *config)
 	v.Window = w
 	w.SetContent(v.Content())

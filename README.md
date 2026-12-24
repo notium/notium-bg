@@ -43,6 +43,10 @@ Différences avec Linux :
 - Une note ou un dossier dont le nom est interdit par Windows (`:`, `?`, `"`…) empêche la récupération du dépôt.
 - Notium BG dev n'a pas d'installateur pour Windows.
 
+## Nouvelles versions
+
+Une fois par jour, quand la fenêtre est ouverte, Notium BG lit le numéro de la dernière version sur notium.org, sans rien envoyer sur vous ni sur vos notes. Une version plus récente est annoncée en bas de la page d'accueil. « Vérifier les nouvelles versions », dans « Réglages », désactive cette vérification. Le service et Notium BG dev ne la font jamais.
+
 ## Clé SSH
 
 L'installation crée une clé SSH réservée à Notium BG, sans phrase de passe : `.ssh/notium_bg`, dans votre dossier personnel (`notium_bg_dev` pour Notium BG dev). Si elle existe déjà, elle est réutilisée : une mise à jour ne demande pas de l'ajouter de nouveau à GitHub. La désinstallation la supprime du poste ; retirez-la aussi de votre compte GitHub.

@@ -38,6 +38,20 @@ func TestWindowTitleShowsTheVersion(t *testing.T) {
 	}
 }
 
+// Notium BG dev ne cherche pas de nouvelle version.
+func TestCABG11DevDoesNotCheckForUpdates(t *testing.T) {
+	old := version
+	t.Cleanup(func() { version = old })
+	version = "1.2.0"
+	if got := installedVersion(current()); got != "1.2.0" {
+		t.Errorf("version %q", got)
+	}
+	withEdition(t, "dev")
+	if got := installedVersion(current()); got != "" {
+		t.Errorf("version de Notium BG dev %q", got)
+	}
+}
+
 func TestStartWritesTheJournal(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "journal")
 	var out bytes.Buffer
