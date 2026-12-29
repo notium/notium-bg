@@ -79,6 +79,13 @@ git commit -q --allow-empty -m deux && git tag modeles-1
 	if err != nil || !strings.HasPrefix(string(out), "v0.4.0-1-g") {
 		t.Errorf("version = %q (%v)", out, err)
 	}
+	// Bug signalé le 29/12/2026 : ni un tag d'essai, même sur ce commit.
+	cmd = exec.Command("bash", "-c", "git tag v0.5.0-rc1 && "+m)
+	cmd.Dir = dir
+	out, err = cmd.CombinedOutput()
+	if err != nil || !strings.HasPrefix(string(out), "v0.4.0-1-g") {
+		t.Errorf("avec un tag d'essai, version = %q (%v)", out, err)
+	}
 }
 
 // install.sh prend les modèles dans la release du dépôt, remet les parties

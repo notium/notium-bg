@@ -210,7 +210,10 @@ if [ -z "$source_dir" ] && [ -z "$binaire" ]; then
     # Notium BG dev suit la branche main, sauf --version.
     if [ -z "$version" ] && [ "$dev" = 1 ]; then version=main; fi
     if [ -z "$version" ]; then
-      version=$(git -C "$source_geree" tag -l 'v[0-9]*' --sort=-v:refname | head -n 1)
+      # Seulement vX.Y.Z : git classe un tag d'essai (v2.1.0-rc1) au-dessus de
+      # la version publiée.
+      version=$(git -C "$source_geree" tag -l 'v[0-9]*' --sort=-v:refname |
+        grep -E -m 1 '^v[0-9]+\.[0-9]+\.[0-9]+$') || version=
       [ -n "$version" ] || { version=main; info "Aucune version publiée : branche main."; }
     fi
     if git -C "$source_geree" rev-parse -q --verify "refs/tags/$version" > /dev/null; then
@@ -340,8 +343,9 @@ if [ -z "$binaire" ]; then
   fi
 
   etape "Construction de $nom"
-  # Seules les étiquettes de version comptent, pas celle des modèles (modeles-1).
-  v=$(git describe --tags --match 'v[0-9]*' --always --dirty 2> /dev/null || echo dev)
+  # Seules les étiquettes de version comptent, pas celle des modèles
+  # (modeles-1) ni celles d'essai (v2.1.0-rc1).
+  v=$(git describe --tags --match 'v[0-9]*' --exclude '*-*' --always --dirty 2> /dev/null || echo dev)
   v=${v#v}
   go build -trimpath -ldflags "-X main.version=$v -X main.edition=$edition" -o "$tmp/$nom" ./cmd/notium-bg
   binaire=$tmp/$nom
