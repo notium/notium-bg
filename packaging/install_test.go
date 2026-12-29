@@ -449,3 +449,57 @@ func TestUninstallKeepsModelsUsedByTheOtherEdition(t *testing.T) {
 		t.Error("modèles gardés après le retrait des deux éditions")
 	}
 }
+
+// Bug signalé le 29/12/2026 : un tag d'essai (v2.1.0-rc1) était classé au-dessus
+// de la version publiée, et la commande d'installation l'installait chez tout
+// le monde. Seuls les tags vX.Y.Z comptent, sauf demande explicite.
+func TestBug20261229InstallIgnoresTrialTags(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("install.sh refuse de tourner en root")
+	}
+	e := newEnv(t)
+	depot := filepath.Join(filepath.Dir(e.home), "depot")
+	// Chaque version a un install.sh factice qui dit laquelle a été prise.
+	setup := `set -e
+git init -q -b main "$1" && cd "$1"
+git config user.name t && git config user.email t@exemple.invalid
+for v in main v2.0.0 v2.9.0 v2.10.0 v2.11.0-rc1 v3; do
+  echo "echo prise=$v" > install.sh
+  git add install.sh && git commit -q -m "$v"
+  [ "$v" = main ] || git tag "$v"
+done
+`
+	if out, err := exec.Command("bash", "-c", setup, "bash", depot).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	// Hors d'un clone, comme par curl … | bash.
+	script := filepath.Join(e.stubs, "install.sh")
+	write(t, script, read(t, "../install.sh"), 0o755)
+	taken := func(args ...string) string {
+		cmd := exec.Command("bash", append([]string{script}, args...)...)
+		cmd.Env = []string{"HOME=" + e.home, "PATH=" + e.stubs + ":" + os.Getenv("PATH"), "NOTIUM_BG_DEPOT_URL=" + depot}
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("install.sh %v : %v\n%s", args, err, out)
+		}
+		_, version, _ := strings.Cut(string(out), "prise=")
+		return strings.TrimSpace(version)
+	}
+	if got := taken(); got != "v2.10.0" {
+		t.Errorf("version installée %q, attendu v2.10.0", got)
+	}
+	if got := taken("--version", "v2.11.0-rc1"); got != "v2.11.0-rc1" {
+		t.Errorf("version demandée v2.11.0-rc1, installée %q", got)
+	}
+	// Sans aucune version publiée, la branche main, dont le dernier commit
+	// est ici celui de v3.
+	if out, err := exec.Command("git", "-C", depot, "tag", "-d", "v2.0.0", "v2.9.0", "v2.10.0").CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if err := os.RemoveAll(filepath.Join(e.home, ".local")); err != nil {
+		t.Fatal(err)
+	}
+	if got := taken(); got != "v3" {
+		t.Errorf("sans version publiée : %q, attendu la branche main", got)
+	}
+}
