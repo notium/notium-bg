@@ -121,6 +121,7 @@ Ne jamais modifier `vendor/` à la main : la CI vérifie que c'est la copie exac
 - `git add` fichier par fichier, jamais `git add -A` ni `git add .`.
 - Ne jamais versionner de document privé, de clé, de modèle, d'enregistrement ni de note. `docs/` reste ignoré par Git, par sécurité.
 - Quand un comportement change, mettre à jour le README dans la même pull request, et proposer à Bertrand la mise à jour de `CONCEPTION.md` et de `PASSATION.md` dans `notium-docs`, jamais ici.
+- **Guide du mainteneur à jour** : `howto-notium-bg.md`, dans `notium-bg-docs/` (dépôt privé `notium-docs`). Toute modification qui change ce qu'il décrit (libellés, logos, police, thème, workflows, commandes, publication, secrets, dépendances, modèles…) le met à jour en même temps, par une pull request dans `notium-docs`. Sans accès à ce dépôt, dire à Bertrand ce qui est à changer. Règle demandée par Bertrand le 29/12/2026.
 
 ## Pièges connus
 
